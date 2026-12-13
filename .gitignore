@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+.env
+growthpilot.db
+.venv/
+venv/
+gp_env/
+hackathon_env/
