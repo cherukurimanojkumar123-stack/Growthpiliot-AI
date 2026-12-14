@@ -6,3 +6,16 @@ growthpilot.db
 venv/
 gp_env/
 hackathon_env/
+
+# Deployment safety
+.env
+.env.*
+!.env.example
+Secrets
+**/Secrets
+frontend_backup/
+node_modules/
+frontend/node_modules/
+frontend/dist/
+__pycache__/
+*.pyc

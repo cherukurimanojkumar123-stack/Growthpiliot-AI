@@ -1,3 +1,4 @@
+
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Bot,
@@ -10,7 +11,12 @@ import {
   Database,
   Lock,
 } from 'lucide-react';
-import { apiFetch, AuthUser, ChatMessageItem } from '../lib/apiClient';
+import {
+  apiFetch,
+  apiFetchStream,
+  AuthUser,
+  ChatMessageItem,
+} from '../lib/apiClient';
 import { GrowthPilotSettings } from '../types/settings';
 
 interface AiAssistantPanelProps {
@@ -31,6 +37,16 @@ const SUGGESTED_PROMPTS = [
   'How can we lower customer acquisition cost by 20% next month?',
   'Summarize my scheduled social posts and pipeline value',
 ];
+
+interface ChatStreamEvent {
+  type: 'chunk' | 'done' | 'error';
+  text?: string;
+  error?: string;
+  userMessage?: ChatMessageItem;
+  assistantMessage?: ChatMessageItem;
+  modelUsed?: string;
+  groundedInDatabase?: boolean;
+}
 
 export const AiAssistantPanel: React.FC<AiAssistantPanelProps> = ({
   open,
@@ -57,39 +73,56 @@ export const AiAssistantPanel: React.FC<AiAssistantPanelProps> = ({
 
   const speakText = (text: string) => {
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+
     window.speechSynthesis.cancel();
+
     const utterance = new SpeechSynthesisUtterance(text);
     utterance.rate = settings.voiceAudio.speechRate || 1;
+
     utterance.pitch =
       settings.voiceAudio.voicePersona === 'Calm Strategist'
         ? 0.92
         : settings.voiceAudio.voicePersona === 'Warm Coach'
         ? 1.12
         : 1.0;
+
     window.speechSynthesis.speak(utterance);
   };
 
   const handleVoiceInput = () => {
     const SpeechRec =
-      (window as unknown as { SpeechRecognition?: new () => SpeechRecognitionLike; webkitSpeechRecognition?: new () => SpeechRecognitionLike })
-        .SpeechRecognition ||
-      (window as unknown as { webkitSpeechRecognition?: new () => SpeechRecognitionLike })
-        .webkitSpeechRecognition;
+      (
+        window as unknown as {
+          SpeechRecognition?: new () => SpeechRecognitionLike;
+          webkitSpeechRecognition?: new () => SpeechRecognitionLike;
+        }
+      ).SpeechRecognition ||
+      (
+        window as unknown as {
+          webkitSpeechRecognition?: new () => SpeechRecognitionLike;
+        }
+      ).webkitSpeechRecognition;
+
     if (!SpeechRec) {
       setError('Voice recognition is not supported in this browser.');
       return;
     }
+
     const recognition = new SpeechRec();
     recognition.lang = 'en-US';
     recognition.interimResults = false;
     setListening(true);
+
     recognition.onresult = (event: SpeechRecognitionEventLike) => {
       const transcript = event.results?.[0]?.[0]?.transcript || '';
+
       if (transcript) {
         setInput((prev) => (prev ? `${prev} ${transcript}` : transcript));
       }
+
       setListening(false);
     };
+
     recognition.onerror = () => setListening(false);
     recognition.onend = () => setListening(false);
     recognition.start();
@@ -97,6 +130,7 @@ export const AiAssistantPanel: React.FC<AiAssistantPanelProps> = ({
 
   const sendPrompt = async (promptText: string) => {
     const clean = promptText.trim();
+
     if (!clean || loading) return;
 
     if (!authUser) {
@@ -106,7 +140,10 @@ export const AiAssistantPanel: React.FC<AiAssistantPanelProps> = ({
 
     setError(null);
     setLoading(true);
+
     const optimisticId = `opt-${Date.now()}`;
+    const assistantPlaceholderId = `stream-${Date.now()}`;
+
     onMessagesChange((prev) => [
       ...prev,
       {
@@ -116,19 +153,26 @@ export const AiAssistantPanel: React.FC<AiAssistantPanelProps> = ({
         createdAt: new Date().toISOString(),
       },
     ]);
+
     setInput('');
 
-    const timeoutSeconds = Math.max(10, settings.advancedSettings.apiTimeoutSeconds || 30);
+    const timeoutSeconds = Math.max(
+      10,
+      settings.advancedSettings.apiTimeoutSeconds || 30
+    );
+
     const controller = new AbortController();
-    const timeoutId = window.setTimeout(() => controller.abort(), timeoutSeconds * 1000);
+
+    const timeoutId = window.setTimeout(
+      () => controller.abort(),
+      timeoutSeconds * 1000
+    );
+
+    let streamedText = '';
+    let completed = false;
 
     try {
-      const data = await apiFetch<{
-        userMessage: ChatMessageItem;
-        assistantMessage: ChatMessageItem;
-        modelUsed: string;
-        groundedInDatabase: boolean;
-      }>('/api/chat/ask', {
+      const response = await apiFetchStream('/api/chat/ask', {
         method: 'POST',
         signal: controller.signal,
         body: JSON.stringify({
@@ -137,19 +181,126 @@ export const AiAssistantPanel: React.FC<AiAssistantPanelProps> = ({
         }),
       });
 
-      onMessagesChange((prev) => [
-        ...prev.filter((m) => m.id !== optimisticId),
-        data.userMessage,
-        data.assistantMessage,
-      ]);
+      if (!response.body) {
+        throw new Error('Streaming response is not available.');
+      }
 
-      if (settings.voiceAudio.voiceOutputEnabled) {
-        speakText(data.assistantMessage.content);
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+
+      const processEvent = (eventText: string) => {
+        const dataLines = eventText
+          .split('\n')
+          .filter((line) => line.startsWith('data:'))
+          .map((line) => line.slice(5).trim());
+
+        if (!dataLines.length) return;
+
+        const eventData = dataLines.join('\n');
+        const event = JSON.parse(eventData) as ChatStreamEvent;
+
+        if (event.type === 'chunk') {
+          if (typeof event.text === 'string' && event.text) {
+            streamedText += event.text;
+
+            onMessagesChange((prev) => {
+              const exists = prev.some(
+                (msg) => msg.id === assistantPlaceholderId
+              );
+
+              if (!exists) {
+                return [
+                  ...prev,
+                  {
+                    id: assistantPlaceholderId,
+                    role: 'assistant',
+                    content: streamedText,
+                    createdAt: new Date().toISOString(),
+                  },
+                ];
+              }
+
+              return prev.map((msg) =>
+                msg.id === assistantPlaceholderId
+                  ? { ...msg, content: streamedText }
+                  : msg
+              );
+            });
+          }
+        } else if (event.type === 'error') {
+          throw new Error(event.error || 'Gemini streaming failed.');
+        } else if (event.type === 'done') {
+          if (!event.userMessage || !event.assistantMessage) {
+            throw new Error('The server returned an incomplete chat response.');
+          }
+
+          completed = true;
+
+          onMessagesChange((prev) => [
+            ...prev.filter(
+              (msg) =>
+                msg.id !== optimisticId &&
+                msg.id !== assistantPlaceholderId
+            ),
+            event.userMessage!,
+            event.assistantMessage!,
+          ]);
+        }
+      };
+
+      while (true) {
+        const { value, done } = await reader.read();
+
+        if (done) {
+          buffer += decoder.decode();
+        } else {
+          buffer += decoder.decode(value, { stream: true });
+        }
+
+        let separatorIndex = buffer.indexOf('\n\n');
+
+        while (separatorIndex !== -1) {
+          const eventText = buffer.slice(0, separatorIndex);
+          buffer = buffer.slice(separatorIndex + 2);
+
+          processEvent(eventText);
+
+          if (completed) break;
+
+          separatorIndex = buffer.indexOf('\n\n');
+        }
+
+        if (completed || done) break;
+      }
+
+      if (!completed) {
+        if (buffer.trim()) {
+          processEvent(buffer);
+        }
+
+        if (!completed) {
+          throw new Error('The AI response stream ended unexpectedly.');
+        }
+      }
+
+      // Speak the completed streamed response.
+      if (settings.voiceAudio.voiceOutputEnabled && streamedText.trim()) {
+        speakText(streamedText);
       }
     } catch (err) {
-      onMessagesChange((prev) => prev.filter((m) => m.id !== optimisticId));
+      onMessagesChange((prev) =>
+        prev.filter(
+          (msg) =>
+            msg.id !== optimisticId &&
+            msg.id !== assistantPlaceholderId
+        )
+      );
+
       if (err instanceof DOMException && err.name === 'AbortError') {
-        setError(`Request timed out after ${timeoutSeconds}s (configurable in Advanced Settings).`);
+        setError(
+          `Request timed out after ${timeoutSeconds}s (configurable in Advanced Settings).`
+        );
       } else {
         setError(
           err instanceof Error
@@ -168,6 +319,7 @@ export const AiAssistantPanel: React.FC<AiAssistantPanelProps> = ({
       onMessagesChange([]);
       return;
     }
+
     try {
       await apiFetch('/api/chat', { method: 'DELETE' });
       onMessagesChange([]);
@@ -210,6 +362,7 @@ export const AiAssistantPanel: React.FC<AiAssistantPanelProps> = ({
           >
             <Bot size={16} />
           </div>
+
           <div className="min-w-0">
             <div
               className="font-display text-[14px] font-bold truncate"
@@ -217,6 +370,7 @@ export const AiAssistantPanel: React.FC<AiAssistantPanelProps> = ({
             >
               GrowthPilot AI Assistant
             </div>
+
             <div
               className="text-[11px] flex items-center gap-1.5 truncate"
               style={{ color: 'var(--gp-text-muted)' }}
@@ -240,6 +394,7 @@ export const AiAssistantPanel: React.FC<AiAssistantPanelProps> = ({
               <Trash2 size={14} />
             </button>
           )}
+
           {!embedded && onClose && (
             <button
               onClick={onClose}
@@ -253,7 +408,7 @@ export const AiAssistantPanel: React.FC<AiAssistantPanelProps> = ({
         </div>
       </div>
 
-      {/* Sign-in Prompt Banner if Preview Mode */}
+      {/* Sign-in Prompt Banner */}
       {!authUser && (
         <div
           className="px-4 py-3 border-b flex items-center justify-between gap-2 text-[12px]"
@@ -262,10 +417,14 @@ export const AiAssistantPanel: React.FC<AiAssistantPanelProps> = ({
             borderColor: 'var(--gp-border)',
           }}
         >
-          <span className="flex items-center gap-1.5" style={{ color: 'var(--gp-text-primary)' }}>
+          <span
+            className="flex items-center gap-1.5"
+            style={{ color: 'var(--gp-text-primary)' }}
+          >
             <Lock size={13} style={{ color: 'var(--gp-accent-bright)' }} />
             Sign in to verify live database metrics with Gemini AI
           </span>
+
           <button
             onClick={onOpenAuth}
             className="px-2.5 py-1 rounded-lg text-[11.5px] font-semibold text-white shrink-0 cursor-pointer"
@@ -289,6 +448,7 @@ export const AiAssistantPanel: React.FC<AiAssistantPanelProps> = ({
             >
               <Sparkles size={20} />
             </div>
+
             <div>
               <h3
                 className="font-display text-[15px] font-bold"
@@ -296,11 +456,13 @@ export const AiAssistantPanel: React.FC<AiAssistantPanelProps> = ({
               >
                 Ask anything about your growth data
               </h3>
+
               <p
                 className="text-[12px] mt-1 leading-relaxed"
                 style={{ color: 'var(--gp-text-muted)' }}
               >
-                Powered by Gemini AI and grounded in your private Cloud SQL leads, scores, and campaign schedule.
+                Powered by Gemini AI and grounded in your private Cloud SQL
+                leads, scores, and campaign schedule.
               </p>
             </div>
 
@@ -326,6 +488,7 @@ export const AiAssistantPanel: React.FC<AiAssistantPanelProps> = ({
         ) : (
           messages.map((msg) => {
             const isUser = msg.role === 'user';
+
             return (
               <div
                 key={msg.id}
@@ -342,31 +505,38 @@ export const AiAssistantPanel: React.FC<AiAssistantPanelProps> = ({
                   }}
                 >
                   {msg.content}
-                  {!isUser && (settings.voiceAudio.voiceOutputEnabled || settings.chatPreferences.showConfidenceSummary) && (
-                    <div className="mt-2 pt-1.5 border-t flex items-center justify-between gap-3 text-[10.5px]" style={{ borderColor: 'var(--gp-border)' }}>
-                      {settings.chatPreferences.showConfidenceSummary ? (
-                        <span style={{ color: 'var(--gp-text-muted)' }}>
-                          {settings.aiBehavior.modelTier} ·{' '}
-                          {settings.aiBehavior.groundingWithWorkspaceData
-                            ? 'Grounded in Workspace DB'
-                            : 'General Mode'}
-                        </span>
-                      ) : (
-                        <span />
-                      )}
-                      {settings.voiceAudio.voiceOutputEnabled && (
-                        <button
-                          onClick={() => speakText(msg.content)}
-                          title="Read aloud"
-                          className="flex items-center gap-1 opacity-80 hover:opacity-100 cursor-pointer shrink-0"
-                          style={{ color: 'var(--gp-accent-bright)' }}
-                        >
-                          <Volume2 size={12} />
-                          <span>Listen</span>
-                        </button>
-                      )}
-                    </div>
-                  )}
+
+                  {!isUser &&
+                    (settings.voiceAudio.voiceOutputEnabled ||
+                      settings.chatPreferences.showConfidenceSummary) && (
+                      <div
+                        className="mt-2 pt-1.5 border-t flex items-center justify-between gap-3 text-[10.5px]"
+                        style={{ borderColor: 'var(--gp-border)' }}
+                      >
+                        {settings.chatPreferences.showConfidenceSummary ? (
+                          <span style={{ color: 'var(--gp-text-muted)' }}>
+                            {settings.aiBehavior.modelTier} ·{' '}
+                            {settings.aiBehavior.groundingWithWorkspaceData
+                              ? 'Grounded in Workspace DB'
+                              : 'General Mode'}
+                          </span>
+                        ) : (
+                          <span />
+                        )}
+
+                        {settings.voiceAudio.voiceOutputEnabled && (
+                          <button
+                            onClick={() => speakText(msg.content)}
+                            title="Read aloud"
+                            className="flex items-center gap-1 opacity-80 hover:opacity-100 cursor-pointer shrink-0"
+                            style={{ color: 'var(--gp-accent-bright)' }}
+                          >
+                            <Volume2 size={12} />
+                            <span>Listen</span>
+                          </button>
+                        )}
+                      </div>
+                    )}
                 </div>
               </div>
             );
@@ -383,7 +553,9 @@ export const AiAssistantPanel: React.FC<AiAssistantPanelProps> = ({
                 color: 'var(--gp-text-muted)',
               }}
             >
-              Verifying workspace data & drafting response...
+              {messages.some((msg) => msg.id.startsWith('stream-'))
+                ? 'GrowthPilot AI is responding...'
+                : 'Verifying workspace data & connecting to Gemini...'}
             </div>
           </div>
         )}
@@ -400,6 +572,7 @@ export const AiAssistantPanel: React.FC<AiAssistantPanelProps> = ({
             {error}
           </div>
         )}
+
         <div ref={bottomRef} />
       </div>
 
@@ -476,9 +649,11 @@ export const AiAssistantPanel: React.FC<AiAssistantPanelProps> = ({
 interface SpeechRecognitionResultItem {
   0: { transcript: string };
 }
+
 interface SpeechRecognitionEventLike {
   results: ArrayLike<SpeechRecognitionResultItem>;
 }
+
 interface SpeechRecognitionLike {
   lang: string;
   interimResults: boolean;

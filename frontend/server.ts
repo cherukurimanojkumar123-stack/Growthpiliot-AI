@@ -1,3 +1,4 @@
+
 import 'dotenv/config';
 import express from 'express';
 import crypto from 'crypto';
@@ -31,6 +32,13 @@ import {
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+
+type ChatMessage = {
+  id: string;
+  role: 'user' | 'assistant';
+  content: string;
+  createdAt: string;
+};
 
 function hashPassword(password: string): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -86,22 +94,55 @@ async function startServer() {
       const fastApiUrl = process.env['FASTAPI_BASE_URL'];
 
       if (!serviceSecret || !fastApiUrl) {
-        res.status(503).json({ error: 'AI service configuration is missing.' });
+        res.status(503).json({
+          error: 'AI service configuration is missing.',
+        });
         return;
       }
 
-      const { budget, interest, enquiry_count } = req.body || {};
+      const {
+        budget,
+        interest,
+        enquiry_count,
+        engagement_points = 0,
+        fit_points = 0,
+        recency_points = 0,
+      } = req.body || {};
+
+      const numericValues = [
+        budget,
+        enquiry_count,
+        engagement_points,
+        fit_points,
+        recency_points,
+      ];
+
+      const validNumbers = numericValues.every(
+        (value) =>
+          typeof value === 'number' &&
+          Number.isFinite(value) &&
+          value >= 0
+      );
 
       if (
-        typeof budget !== 'number' ||
-        !Number.isFinite(budget) ||
+        !validNumbers ||
         typeof interest !== 'string' ||
-        !Number.isInteger(enquiry_count) ||
-        enquiry_count < 0
+        !Number.isInteger(enquiry_count)
       ) {
-        res.status(400).json({ error: 'Invalid lead-scoring input.' });
+        res.status(400).json({
+          error: 'Invalid lead-scoring input.',
+        });
         return;
       }
+
+      const scoringData = {
+        budget,
+        interest,
+        enquiry_count,
+        engagement_points,
+        fit_points,
+        recency_points,
+      };
 
       const response = await fetch(
         `${fastApiUrl.replace(/\/$/, '')}/internal/ai/score-lead`,
@@ -111,7 +152,7 @@ async function startServer() {
             'Content-Type': 'application/json',
             'X-Service-Token': serviceSecret,
           },
-          body: JSON.stringify({ budget, interest, enquiry_count }),
+          body: JSON.stringify(scoringData),
         }
       );
 
@@ -119,10 +160,11 @@ async function startServer() {
       res.status(response.status).json(result);
     } catch (error) {
       console.error('FastAPI scoring request failed:', error);
-      res.status(502).json({ error: 'Could not reach the AI scoring service.' });
+      res.status(502).json({
+        error: 'Could not reach the AI scoring service.',
+      });
     }
   });
-
 
   // --- Auth Endpoints ---
   app.post('/api/auth/register', async (req, res) => {
@@ -458,15 +500,20 @@ async function startServer() {
     }
   });
 
+  // --- Gemini Streaming Chat Endpoint ---
   app.post('/api/chat/ask', requireAuth, async (req: AuthRequest, res) => {
     try {
       const { message, activeWorkspaceName } = req.body || {};
+
       if (typeof message !== 'string' || !message.trim()) {
-        res.status(400).json({ error: 'Please enter a question for GrowthPilot AI.' });
+        res.status(400).json({
+          error: 'Please enter a question for GrowthPilot AI.',
+        });
         return;
       }
 
       const ai = getGeminiClient();
+
       if (!ai) {
         res.status(503).json({
           error:
@@ -479,16 +526,23 @@ async function startServer() {
       const settings = await getUserSettings(userId);
       const userLeads = await getUserLeads(userId);
       const userPosts = await getUserSocialPosts(userId);
+
       const history = settings.memoryHistory.saveChatHistory
         ? await getUserChatMessages(userId)
         : [];
 
-      const totalPipeline = userLeads.reduce((sum, l) => sum + l.dealValue, 0);
+      const totalPipeline = userLeads.reduce(
+        (sum, l) => sum + l.dealValue,
+        0
+      );
+
       const avgScore = userLeads.length
         ? Math.round(
-            userLeads.reduce((sum, l) => sum + l.aiScore, 0) / userLeads.length
+            userLeads.reduce((sum, l) => sum + l.aiScore, 0) /
+              userLeads.length
           )
         : 0;
+
       const topLeads = [...userLeads]
         .sort((a, b) => b.aiScore - a.aiScore)
         .slice(0, 5)
@@ -506,17 +560,19 @@ async function startServer() {
         )
         .join('\n');
 
-      const workspaceContext =
+      const groundedInDatabase =
         settings.aiBehavior.groundingWithWorkspaceData &&
-        settings.memoryHistory.rememberBusinessContext
-          ? `\nLIVE USER POSTGRESQL WORKSPACE DATA (Private to ${req.authUser!.displayName}):
+        settings.memoryHistory.rememberBusinessContext;
+
+      const workspaceContext = groundedInDatabase
+        ? `\nLIVE USER POSTGRESQL WORKSPACE DATA (Private to ${req.authUser!.displayName}):
 - Active Workspace: ${activeWorkspaceName || settings.general.workspaceTitle}
 - Total Tracked Leads: ${userLeads.length}
 - Active Pipeline Value: $${totalPipeline.toLocaleString()}
 - Average AI Lead Score: ${avgScore}/100
 - Top Leads:\n${topLeads || 'No leads yet.'}
 - Scheduled Social Queue:\n${postsSummary || 'No scheduled posts yet.'}\n`
-          : '';
+        : '';
 
       const styleGuidance =
         settings.aiBehavior.responseStyle === 'Concise'
@@ -540,23 +596,39 @@ ${workspaceContext}`;
         2,
         Math.min(24, settings.memoryHistory.contextWindowMessages || 12)
       );
+
       const recentTurns = history
         .slice(-windowSize)
-        .map((m) => `${m.role === 'user' ? 'User' : 'Assistant'}: ${m.content}`)
+        .map(
+          (m) =>
+            `${m.role === 'user' ? 'User' : 'Assistant'}: ${m.content}`
+        )
         .join('\n');
 
       const promptWithHistory = recentTurns
         ? `Previous conversation context:\n${recentTurns}\n\nCurrent User Question: ${message.trim()}`
         : message.trim();
 
-      const selectedModel = settings.aiBehavior.modelTier || 'gemini-4-hydrogen';
+      const selectedModel =
+        settings.aiBehavior.modelTier || 'gemini-4-hydrogen';
+
       const thinkingLevelMap: Record<string, ThinkingLevel> = {
         LOW: ThinkingLevel.LOW,
         MEDIUM: ThinkingLevel.MEDIUM,
         HIGH: ThinkingLevel.HIGH,
       };
 
-      const response = await ai.models.generateContent({
+      // Send streaming headers.
+      res.status(200);
+      res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+      res.setHeader('Cache-Control', 'no-cache, no-transform');
+      res.setHeader('Connection', 'keep-alive');
+      res.setHeader('X-Accel-Buffering', 'no');
+      res.flushHeaders();
+
+      let answer = '';
+
+      const stream = await ai.models.generateContentStream({
         model: selectedModel,
         contents: promptWithHistory,
         config: {
@@ -573,27 +645,48 @@ ${workspaceContext}`;
         },
       });
 
-      const answer =
-        response.text?.trim() ||
-        'I could not generate a response for that question. Please try rephrasing.';
+      for await (const chunk of stream) {
+        const text = chunk.text || '';
 
-      let savedUserMsg: {
-        id: string;
-        role: 'user' | 'assistant';
-        content: string;
-        createdAt: string;
-      } = {
+        if (text) {
+          answer += text;
+
+          if (!res.destroyed) {
+            res.write(
+              `data: ${JSON.stringify({
+                type: 'chunk',
+                text,
+              })}\n\n`
+            );
+          }
+        }
+      }
+
+      if (!answer.trim()) {
+        answer =
+          'I could not generate a response for that question. Please try rephrasing.';
+
+        if (!res.destroyed) {
+          res.write(
+            `data: ${JSON.stringify({
+              type: 'chunk',
+              text: answer,
+            })}\n\n`
+          );
+        }
+      }
+
+      const now = new Date().toISOString();
+
+      // Explicit shared type fixes the two TypeScript assignment errors.
+      let savedUserMsg: ChatMessage = {
         id: `temp-u-${Date.now()}`,
         role: 'user',
         content: message.trim(),
-        createdAt: new Date().toISOString(),
+        createdAt: now,
       };
-      let savedAssistantMsg: {
-        id: string;
-        role: 'user' | 'assistant';
-        content: string;
-        createdAt: string;
-      } = {
+
+      let savedAssistantMsg: ChatMessage = {
         id: `temp-a-${Date.now() + 1}`,
         role: 'assistant',
         content: answer,
@@ -601,23 +694,53 @@ ${workspaceContext}`;
       };
 
       if (settings.memoryHistory.saveChatHistory) {
-        savedUserMsg = await saveUserChatMessage(userId, 'user', message.trim());
-        savedAssistantMsg = await saveUserChatMessage(userId, 'assistant', answer);
+        savedUserMsg = await saveUserChatMessage(
+          userId,
+          'user',
+          message.trim()
+        );
+
+        savedAssistantMsg = await saveUserChatMessage(
+          userId,
+          'assistant',
+          answer
+        );
       }
 
-      res.json({
-        userMessage: savedUserMsg,
-        assistantMessage: savedAssistantMsg,
-        modelUsed: selectedModel,
-        groundedInDatabase:
-          settings.aiBehavior.groundingWithWorkspaceData &&
-          settings.memoryHistory.rememberBusinessContext,
-      });
+      if (!res.destroyed) {
+        res.write(
+          `data: ${JSON.stringify({
+            type: 'done',
+            userMessage: savedUserMsg,
+            assistantMessage: savedAssistantMsg,
+            modelUsed: selectedModel,
+            groundedInDatabase,
+          })}\n\n`
+        );
+
+        res.end();
+      }
     } catch (error: unknown) {
-      console.error('Gemini chat error:', error);
-      const message =
-        error instanceof Error ? error.message : 'Failed to reach Gemini AI.';
-      res.status(502).json({ error: message });
+      console.error('Gemini streaming chat error:', error);
+
+      const errorMessage =
+        error instanceof Error
+          ? error.message
+          : 'Failed to reach Gemini AI.';
+
+      if (res.headersSent) {
+        if (!res.destroyed) {
+          res.write(
+            `data: ${JSON.stringify({
+              type: 'error',
+              error: errorMessage,
+            })}\n\n`
+          );
+          res.end();
+        }
+      } else {
+        res.status(502).json({ error: errorMessage });
+      }
     }
   });
 

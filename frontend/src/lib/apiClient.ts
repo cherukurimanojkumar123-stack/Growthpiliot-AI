@@ -1,3 +1,4 @@
+
 import { auth } from './firebase';
 import { LeadRecord, SocialPost } from '../data/growthPilotData';
 import type { GrowthPilotSettings } from '../types/settings';
@@ -57,6 +58,36 @@ export async function apiFetch<T>(
     throw new Error(data.error || `Request failed (${res.status})`);
   }
   return data as T;
+}
+
+// Streaming API helper for live chatbot responses
+export async function apiFetchStream(
+  url: string,
+  init: RequestInit = {}
+): Promise<Response> {
+  const token = await resolveBearerToken();
+  const headers = new Headers(init.headers);
+
+  if (token) {
+    headers.set('Authorization', `Bearer ${token}`);
+  }
+
+  if (typeof init.body === 'string' && !headers.has('Content-Type')) {
+    headers.set('Content-Type', 'application/json');
+  }
+
+  const res = await fetch(url, { ...init, headers });
+
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error(data.error || `Request failed (${res.status})`);
+  }
+
+  if (!res.body) {
+    throw new Error('Streaming response is not available.');
+  }
+
+  return res;
 }
 
 export async function registerWithEmail(params: {

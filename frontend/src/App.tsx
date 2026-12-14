@@ -1,3 +1,4 @@
+
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Bot, X } from 'lucide-react';
 import { onAuthStateChanged } from 'firebase/auth';
@@ -52,7 +53,9 @@ import { AuthScreen } from './components/AuthScreen';
 const THEME_STORAGE_KEY = 'growthpilot-theme-id';
 const SETTINGS_STORAGE_KEY = 'growthpilot-settings-v1';
 
-function mergeSettings(raw: Partial<GrowthPilotSettings> | null | undefined): GrowthPilotSettings {
+function mergeSettings(
+  raw: Partial<GrowthPilotSettings> | null | undefined
+): GrowthPilotSettings {
   return {
     general: { ...DEFAULT_GROWTHPILOT_SETTINGS.general, ...(raw?.general || {}) },
     aiBehavior: { ...DEFAULT_GROWTHPILOT_SETTINGS.aiBehavior, ...(raw?.aiBehavior || {}) },
@@ -145,23 +148,30 @@ export default function App() {
 
   const loadAuthenticatedWorkspace = async (user: AuthUser) => {
     if (activeSyncUidRef.current === user.uid) return;
+
     activeSyncUidRef.current = user.uid;
     setAuthUser(user);
     setAuthModalOpen(false);
     setPreviewBypass(false);
+
     try {
       const bundle = await fetchWorkspaceBundle();
       const merged = mergeSettings(bundle.settings);
+
       setSettings(merged);
+
       if (merged.appearance?.themeId) {
         setThemeId(merged.appearance.themeId);
       }
+
       const uniqueLeads = Array.from(
         new Map(bundle.leads.map((l) => [l.id, l])).values()
       );
+
       const uniquePosts = Array.from(
         new Map(bundle.posts.map((p) => [p.id, p])).values()
       );
+
       setLeads(uniqueLeads);
       setSocialPosts(uniquePosts);
       setChatMessages(bundle.messages);
@@ -171,7 +181,7 @@ export default function App() {
     }
   };
 
-  // Restore Firebase Google session if already signed in
+  // Restore Firebase Google session
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, async (fbUser) => {
       if (fbUser) {
@@ -184,6 +194,7 @@ export default function App() {
       }
       setAuthChecked(true);
     });
+
     return () => unsub();
   }, []);
 
@@ -201,7 +212,10 @@ export default function App() {
 
   const avgAiScore = useMemo(() => {
     if (!leads.length) return 0;
-    return Math.round(leads.reduce((sum, l) => sum + l.aiScore, 0) / leads.length);
+
+    return Math.round(
+      leads.reduce((sum, l) => sum + l.aiScore, 0) / leads.length
+    );
   }, [leads]);
 
   const activeSequencesCount = useMemo(
@@ -216,6 +230,7 @@ export default function App() {
 
   const handleThemeChange = async (id: ThemeId) => {
     setThemeId(id);
+
     const updated: GrowthPilotSettings = {
       ...settings,
       appearance: {
@@ -223,7 +238,9 @@ export default function App() {
         themeId: id,
       },
     };
+
     setSettings(updated);
+
     if (authUser) {
       try {
         await apiFetch('/api/settings', {
@@ -238,11 +255,14 @@ export default function App() {
 
   const handleUpdateSettings = async (next: GrowthPilotSettings) => {
     setSettings(next);
+
     if (next.appearance.themeId !== themeId) {
       setThemeId(next.appearance.themeId);
     }
+
     if (authUser) {
       setSavingSettings(true);
+
       try {
         await apiFetch('/api/settings', {
           method: 'PUT',
@@ -256,21 +276,27 @@ export default function App() {
     }
   };
 
-  const handleSignOut = async (reason = 'Signed out and workspace locked') => {
+  const handleSignOut = async (
+    reason = 'Signed out and workspace locked'
+  ) => {
     activeSyncUidRef.current = null;
     setInMemorySessionToken(null);
+
     await logOutFirebase().catch(() => undefined);
+
     setAuthUser(null);
     setPreviewBypass(false);
     setLeads(INITIAL_LEADS);
     setSocialPosts(INITIAL_SOCIAL_POSTS);
     setChatMessages([]);
+
     showToast(reason);
   };
 
-  // Auto-lock inactivity timer when signed in and autoLockMinutes > 0
+  // Auto-lock inactivity timer
   useEffect(() => {
     const minutes = settings.privacySecurity.autoLockMinutes;
+
     if (!authUser || !minutes || minutes <= 0) return;
 
     let timerId = window.setTimeout(() => {
@@ -279,13 +305,18 @@ export default function App() {
 
     const resetTimer = () => {
       window.clearTimeout(timerId);
+
       timerId = window.setTimeout(() => {
         handleSignOut(`Workspace locked after ${minutes} min of inactivity`);
       }, minutes * 60 * 1000);
     };
 
     const events = ['mousedown', 'keydown', 'touchstart', 'scroll'] as const;
-    events.forEach((evt) => window.addEventListener(evt, resetTimer, { passive: true }));
+
+    events.forEach((evt) =>
+      window.addEventListener(evt, resetTimer, { passive: true })
+    );
+
     return () => {
       window.clearTimeout(timerId);
       events.forEach((evt) => window.removeEventListener(evt, resetTimer));
@@ -301,40 +332,84 @@ export default function App() {
       qualifiedLeads: 120,
       iconKey: 'briefcase',
     };
+
     setWorkspaces((prev) => [...prev, newWs]);
     setActiveWorkspaceId(newWs.id);
     showToast(`Switched to workspace "${name}"`);
   };
 
+  // Six-factor lead scoring through FastAPI, then save through Express
   const handleAddLead = async (lead: Omit<LeadRecord, 'id'>) => {
     if (authUser) {
       try {
+        // Step 1: Get calculated score from FastAPI via Express
+        const scoreResult = await apiFetch<{
+          score: number;
+          category: string;
+        }>('/api/ai/score-lead', {
+          method: 'POST',
+          body: JSON.stringify({
+            budget: lead.dealValue,
+            interest: lead.intentSignal,
+            enquiry_count: 1,
+            engagement_points: lead.engagementPts ?? 0,
+            fit_points: lead.fitPts ?? 0,
+            recency_points: lead.recencyPts ?? 0,
+          }),
+        });
+
+        if (
+          typeof scoreResult.score !== 'number' ||
+          !Number.isFinite(scoreResult.score)
+        ) {
+          throw new Error('AI scoring service returned an invalid score.');
+        }
+
+        // Step 2: Save lead with calculated score
+        const leadToSave: Omit<LeadRecord, 'id'> = {
+          ...lead,
+          aiScore: scoreResult.score,
+        };
+
         const res = await apiFetch<{ lead: LeadRecord }>('/api/leads', {
           method: 'POST',
-          body: JSON.stringify(lead),
+          body: JSON.stringify(leadToSave),
         });
+
         setLeads((prev) => [
           res.lead,
           ...prev.filter((item) => item.id !== res.lead.id),
         ]);
-        showToast(`Saved ${lead.name} to your private Cloud SQL database`);
+
+        showToast(
+          `Saved ${lead.name} · Score ${scoreResult.score}/100 · ${scoreResult.category}`
+        );
+
         return;
       } catch (err) {
-        showToast(err instanceof Error ? err.message : 'Failed to save lead');
+        showToast(
+          err instanceof Error ? err.message : 'Failed to score or save lead'
+        );
         return;
       }
     }
 
+    // Preview mode: local-only lead, no server scoring
     const newLead: LeadRecord = {
       ...lead,
       id: `LD-${1048 + leads.length}`,
     };
+
     setLeads((prev) => [newLead, ...prev]);
-    showToast(`Added ${lead.name} (${lead.company})`);
+    showToast(`Added ${lead.name} (${lead.company}) in preview mode`);
   };
 
-  const handleUpdateLeadStage = async (id: string, stage: LeadRecord['stage']) => {
+  const handleUpdateLeadStage = async (
+    id: string,
+    stage: LeadRecord['stage']
+  ) => {
     setLeads((prev) => prev.map((l) => (l.id === id ? { ...l, stage } : l)));
+
     if (authUser) {
       try {
         await apiFetch(`/api/leads/${encodeURIComponent(id)}`, {
@@ -350,11 +425,13 @@ export default function App() {
   const handleToggleLeadAutoFollowUp = async (id: string) => {
     const target = leads.find((l) => l.id === id);
     const nextVal = !(target?.autoFollowUpEnabled ?? true);
+
     setLeads((prev) =>
       prev.map((l) =>
         l.id === id ? { ...l, autoFollowUpEnabled: nextVal } : l
       )
     );
+
     if (authUser) {
       try {
         await apiFetch(`/api/leads/${encodeURIComponent(id)}`, {
@@ -380,6 +457,7 @@ export default function App() {
           method: 'POST',
           body: JSON.stringify(post),
         });
+
         setSocialPosts((prev) => [res.post, ...prev]);
         showToast(`Scheduled "${post.title}" to private database`);
         return;
@@ -393,13 +471,18 @@ export default function App() {
       ...post,
       id: `sp-${Date.now()}`,
     };
+
     setSocialPosts((prev) => [created, ...prev]);
-    showToast(`Scheduled "${post.title}" for ${post.scheduledDay} at ${post.scheduledTime}`);
+
+    showToast(
+      `Scheduled "${post.title}" for ${post.scheduledDay} at ${post.scheduledTime}`
+    );
   };
 
   const handleTogglePostStatus = async (id: string) => {
     const target = socialPosts.find((p) => p.id === id);
     if (!target) return;
+
     const nextStatus: SocialPost['status'] =
       target.status === 'Draft'
         ? 'Scheduled'
@@ -410,6 +493,7 @@ export default function App() {
     setSocialPosts((prev) =>
       prev.map((p) => (p.id === id ? { ...p, status: nextStatus } : p))
     );
+
     if (authUser) {
       try {
         await apiFetch(`/api/posts/${encodeURIComponent(id)}`, {
@@ -424,9 +508,23 @@ export default function App() {
 
   const handleExportReport = () => {
     const maskEmails = settings.privacySecurity.maskPiiInExports;
-    const includeSummary = settings.advancedSettings.includeWorkspaceSummaryInExports;
-    const workspaceName = settings.general.workspaceTitle || activeWorkspace.name;
-    const headers = ['Lead ID', 'Name', 'Company', 'Email', 'Region', 'Channel', 'Stage', 'Deal Value', 'AI Score'];
+    const includeSummary =
+      settings.advancedSettings.includeWorkspaceSummaryInExports;
+    const workspaceName =
+      settings.general.workspaceTitle || activeWorkspace.name;
+
+    const headers = [
+      'Lead ID',
+      'Name',
+      'Company',
+      'Email',
+      'Region',
+      'Channel',
+      'Stage',
+      'Deal Value',
+      'AI Score',
+    ];
+
     const rows = leads.map((l) => [
       l.id,
       l.name,
@@ -438,6 +536,7 @@ export default function App() {
       l.dealValue,
       l.aiScore,
     ]);
+
     const summaryPrefix = includeSummary
       ? [
           `# Workspace Summary,${workspaceName}`,
@@ -448,19 +547,28 @@ export default function App() {
           '',
         ]
       : [];
-    const csv = [...summaryPrefix, headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
+
+    const csv = [
+      ...summaryPrefix,
+      headers.join(','),
+      ...rows.map((r) => r.join(',')),
+    ].join('\n');
+
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
+
     link.href = url;
     link.setAttribute(
       'download',
       `growthpilot-${workspaceName.toLowerCase().replace(/\s+/g, '-')}-report.csv`
     );
+
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
     URL.revokeObjectURL(url);
+
     showToast(
       maskEmails
         ? 'Exported CSV with masked email PII'
@@ -470,7 +578,9 @@ export default function App() {
 
   const matchingLeadsFromSearch = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
+
     if (!q) return [];
+
     return leads.filter(
       (l) =>
         l.name.toLowerCase().includes(q) ||
@@ -479,8 +589,13 @@ export default function App() {
     );
   }, [leads, searchQuery]);
 
-  // Privacy Lock Gate: if requireSignInOnLaunch is active and user is not signed in or bypassed
-  if (authChecked && !authUser && !previewBypass && settings.privacySecurity.requireSignInOnLaunch) {
+  // Privacy Lock Gate
+  if (
+    authChecked &&
+    !authUser &&
+    !previewBypass &&
+    settings.privacySecurity.requireSignInOnLaunch
+  ) {
     return (
       <AuthScreen
         onAuthenticated={loadAuthenticatedWorkspace}
@@ -520,7 +635,9 @@ export default function App() {
 
         <main
           className={`flex-1 min-w-0 rounded-[24px] border shadow-2xl transition-colors duration-200 flex flex-col ${
-            settings.appearance.density === 'Compact' ? 'p-3 sm:p-4' : 'p-4 sm:p-6'
+            settings.appearance.density === 'Compact'
+              ? 'p-3 sm:p-4'
+              : 'p-4 sm:p-6'
           }`}
           style={{
             backgroundColor: 'var(--gp-ground)',
@@ -541,7 +658,9 @@ export default function App() {
             }}
             onExportReport={handleExportReport}
             unreadReportsCount={unreadReportsCount}
-            activeWorkspaceName={settings.general.workspaceTitle || activeWorkspace.name}
+            activeWorkspaceName={
+              settings.general.workspaceTitle || activeWorkspace.name
+            }
             onToggleMobileNav={() => setMobileNavOpen(true)}
             authUser={authUser}
             onOpenAuth={() => setAuthModalOpen(true)}
@@ -560,16 +679,22 @@ export default function App() {
               }}
             >
               <div>
-                Search matches for <strong style={{ color: 'var(--gp-accent-bright)' }}>"{searchQuery}"</strong>:{' '}
+                Search matches for{' '}
+                <strong style={{ color: 'var(--gp-accent-bright)' }}>
+                  "{searchQuery}"
+                </strong>
+                :{' '}
                 <span className="tabular-nums font-semibold">
                   {matchingLeadsFromSearch.length} lead(s)
                 </span>
+
                 {matchingLeadsFromSearch.slice(0, 2).map((m) => (
                   <span key={m.id} className="ml-2 opacity-80">
                     · {m.name} ({m.company})
                   </span>
                 ))}
               </div>
+
               <button
                 onClick={() => setActiveView('leads')}
                 className="font-semibold underline cursor-pointer"
@@ -627,7 +752,9 @@ export default function App() {
                 embedded={true}
                 authUser={authUser}
                 settings={settings}
-                activeWorkspaceName={settings.general.workspaceTitle || activeWorkspace.name}
+                activeWorkspaceName={
+                  settings.general.workspaceTitle || activeWorkspace.name
+                }
                 messages={chatMessages}
                 onMessagesChange={setChatMessages}
                 onOpenAuth={() => setAuthModalOpen(true)}
@@ -635,12 +762,16 @@ export default function App() {
             )}
 
             {activeView === 'content' && (
-              <AiContentAssistantView onScheduleToPlanner={handleAddSocialPost} />
+              <AiContentAssistantView
+                onScheduleToPlanner={handleAddSocialPost}
+              />
             )}
 
             {activeView === 'campaigns' && (
               <AiCampaignGeneratorView
-                experimentalForecasts={settings.advancedSettings.experimentalCampaignForecasts}
+                experimentalForecasts={
+                  settings.advancedSettings.experimentalCampaignForecasts
+                }
               />
             )}
 
@@ -678,6 +809,7 @@ export default function App() {
                   if (authUser) {
                     await apiFetch('/api/chat', { method: 'DELETE' });
                   }
+
                   setChatMessages([]);
                   showToast('Chat history cleared');
                 }}
@@ -701,6 +833,7 @@ export default function App() {
             className="fixed inset-0 bg-black/60"
             onClick={() => setMobileNavOpen(false)}
           />
+
           <div
             className="relative z-10 w-72 h-full p-5 border-r flex flex-col justify-between overflow-y-auto"
             style={{
@@ -710,9 +843,13 @@ export default function App() {
           >
             <div>
               <div className="flex items-center justify-between mb-6">
-                <span className="font-display text-[18px] font-bold" style={{ color: 'var(--gp-text-primary)' }}>
+                <span
+                  className="font-display text-[18px] font-bold"
+                  style={{ color: 'var(--gp-text-primary)' }}
+                >
                   GrowthPilot
                 </span>
+
                 <button
                   onClick={() => setMobileNavOpen(false)}
                   className="p-1.5 rounded-lg"
@@ -721,6 +858,7 @@ export default function App() {
                   <X size={18} />
                 </button>
               </div>
+
               <div className="flex flex-col gap-1">
                 {(
                   [
@@ -762,7 +900,7 @@ export default function App() {
         </div>
       )}
 
-      {/* Floating AI Assistant Launcher Button & Drawer */}
+      {/* Floating AI Assistant Launcher Button */}
       {activeView !== 'assistant' && !aiDrawerOpen && (
         <button
           onClick={() => setAiDrawerOpen(true)}
@@ -784,7 +922,9 @@ export default function App() {
           onClose={() => setAiDrawerOpen(false)}
           authUser={authUser}
           settings={settings}
-          activeWorkspaceName={settings.general.workspaceTitle || activeWorkspace.name}
+          activeWorkspaceName={
+            settings.general.workspaceTitle || activeWorkspace.name
+          }
           messages={chatMessages}
           onMessagesChange={setChatMessages}
           onOpenAuth={() => setAuthModalOpen(true)}
