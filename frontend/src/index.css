@@ -1,0 +1,97 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --gp-outer-bg: #0c1012;
+  --gp-ground: #121619;
+  --gp-surface: #1d2623;
+  --gp-surface-alt: #161d1b;
+  --gp-surface-elevated: #232e2a;
+  --gp-surface-hover: #283530;
+  --gp-border: #2a3732;
+  --gp-border-strong: #394a43;
+
+  --gp-accent: #3f6b58;
+  --gp-accent-hover: #4b7d67;
+  --gp-accent-bright: #6fb899;
+  --gp-accent-glow: #94d8ba;
+  --gp-accent-soft: rgba(63, 107, 88, 0.22);
+  --gp-accent-active-row: linear-gradient(90deg, rgba(63, 107, 88, 0.42) 0%, rgba(63, 107, 88, 0.14) 100%);
+
+  --gp-text-primary: #eef3f0;
+  --gp-text-secondary: #98a9a2;
+  --gp-text-muted: #6c7d76;
+
+  --gp-positive-bg: #79cfa5;
+  --gp-positive-text: #0d1d16;
+  --gp-warning-bg: rgba(217, 159, 68, 0.18);
+  --gp-warning-text: #eab864;
+
+  --gp-chart-bar-a: #8eb3a3;
+  --gp-chart-bar-b: #3f6b58;
+  --gp-chart-ring-1: #96d9bb;
+  --gp-chart-ring-2: #68ae8f;
+  --gp-chart-ring-3: #467a63;
+  --gp-chart-ring-4: #315345;
+
+  --gp-heat-0: #1a2220;
+  --gp-heat-1: #23332d;
+  --gp-heat-2: #2e4a3f;
+  --gp-heat-3: #3f6b58;
+  --gp-heat-4: #65aa8c;
+
+  --gp-tooltip-bg: #ffffff;
+  --gp-tooltip-text: #121619;
+  --gp-promo-bg: radial-gradient(120% 120% at 50% 0%, #3f6b58 0%, #1d2623 70%, #161d1b 100%);
+  --gp-promo-btn-bg: #ffffff;
+  --gp-promo-btn-text: #121619;
+}
+
+html,
+body {
+  font-family: "DM Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+  background-color: var(--gp-outer-bg);
+  color: var(--gp-text-primary);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.font-display {
+  font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+.font-mono-num {
+  font-family: "JetBrains Mono", monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Custom thin scrollbars harmonized with active theme */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--gp-border-strong);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--gp-accent);
+}
+
+[data-animations="off"] *,
+[data-animations="off"] *::before,
+[data-animations="off"] *::after {
+  transition: none !important;
+  animation: none !important;
+}
+

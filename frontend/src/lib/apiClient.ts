@@ -1,0 +1,128 @@
+import { auth } from './firebase';
+import { LeadRecord, SocialPost } from '../data/growthPilotData';
+import type { GrowthPilotSettings } from '../types/settings';
+
+export interface AuthUser {
+  uid: string;
+  email: string;
+  displayName: string;
+  authProvider: string;
+}
+
+export interface ChatMessageItem {
+  id: string;
+  role: 'user' | 'assistant';
+  content: string;
+  createdAt: string;
+}
+
+// Keep non-Firebase Bearer token strictly in JS memory (never localStorage)
+let inMemorySessionToken: string | null = null;
+
+export function setInMemorySessionToken(token: string | null) {
+  inMemorySessionToken = token;
+}
+
+export function getInMemorySessionToken(): string | null {
+  return inMemorySessionToken;
+}
+
+async function resolveBearerToken(): Promise<string | null> {
+  if (inMemorySessionToken) {
+    return inMemorySessionToken;
+  }
+  await auth.authStateReady();
+  if (auth.currentUser) {
+    return auth.currentUser.getIdToken();
+  }
+  return null;
+}
+
+export async function apiFetch<T>(
+  url: string,
+  init: RequestInit = {}
+): Promise<T> {
+  const token = await resolveBearerToken();
+  const headers = new Headers(init.headers);
+  if (token) {
+    headers.set('Authorization', `Bearer ${token}`);
+  }
+  if (typeof init.body === 'string' && !headers.has('Content-Type')) {
+    headers.set('Content-Type', 'application/json');
+  }
+
+  const res = await fetch(url, { ...init, headers });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data.error || `Request failed (${res.status})`);
+  }
+  return data as T;
+}
+
+export async function registerWithEmail(params: {
+  displayName: string;
+  email: string;
+  password: string;
+}) {
+  const res = await fetch('/api/auth/register', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(params),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || 'Sign up failed.');
+  setInMemorySessionToken(data.token);
+  return data.user as AuthUser;
+}
+
+export async function loginWithEmail(params: {
+  email: string;
+  password: string;
+}) {
+  const res = await fetch('/api/auth/login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(params),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || 'Sign in failed.');
+  setInMemorySessionToken(data.token);
+  return data.user as AuthUser;
+}
+
+let googleSyncInFlight: Promise<AuthUser> | null = null;
+
+export async function syncGoogleSession() {
+  if (googleSyncInFlight) return googleSyncInFlight;
+  googleSyncInFlight = (async () => {
+    await auth.authStateReady();
+    const user = auth.currentUser;
+    if (!user) throw new Error('No Google user signed in.');
+    const idToken = await user.getIdToken();
+    const res = await fetch('/api/auth/google-sync', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${idToken}` },
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Google sync failed.');
+    return data.user as AuthUser;
+  })().finally(() => {
+    googleSyncInFlight = null;
+  });
+  return googleSyncInFlight;
+}
+
+export async function fetchWorkspaceBundle() {
+  const [settingsRes, leadsRes, postsRes, chatRes] = await Promise.all([
+    apiFetch<{ settings: GrowthPilotSettings }>('/api/settings'),
+    apiFetch<{ leads: LeadRecord[] }>('/api/leads'),
+    apiFetch<{ posts: SocialPost[] }>('/api/posts'),
+    apiFetch<{ messages: ChatMessageItem[] }>('/api/chat'),
+  ]);
+  return {
+    settings: settingsRes.settings,
+    leads: leadsRes.leads,
+    posts: postsRes.posts,
+    messages: chatRes.messages,
+  };
+}

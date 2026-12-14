@@ -1,0 +1,6 @@
+{
+  "name": "GrowthPilot",
+  "description": "AI-Powered Business Growth & Marketing Automation Platform featuring intelligent lead management, AI lead scoring, automated follow-ups, social content planning, campaign generation, and executive analytics.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
