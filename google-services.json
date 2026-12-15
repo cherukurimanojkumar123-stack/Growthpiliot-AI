@@ -1,0 +1,39 @@
+{
+  "project_info": {
+    "project_number": "141980956148",
+    "project_id": "delta-sunup-vlhpf",
+    "storage_bucket": "delta-sunup-vlhpf.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:141980956148:android:38b0bee5fb7b3d0954f5a1",
+        "android_client_info": {
+          "package_name": "com.growthpilot.ai"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "141980956148-t6u3onssnatcbskqmhd4pquaebrkjpbm.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDCFLUMzj0j5Q-Vj357yEu3m-mSAulVgaM"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "141980956148-t6u3onssnatcbskqmhd4pquaebrkjpbm.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
