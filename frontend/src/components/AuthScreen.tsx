@@ -49,8 +49,8 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
     setError(null);
     setLoading(true);
     try {
-      await signInWithGoogle();
-      const user = await syncGoogleSession();
+      const nativeIdToken = await signInWithGoogle();
+      const user = await syncGoogleSession(nativeIdToken ?? undefined);
       onAuthenticated(user);
     } catch (err) {
       setError(
