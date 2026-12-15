@@ -48,7 +48,6 @@ import {
 } from './components/PlannerReportsSettingsViews';
 import { GrowthPilotSettingsView } from './components/GrowthPilotSettingsView';
 import { AiAssistantPanel } from './components/AiAssistantPanel';
-import { AuthScreen } from './components/AuthScreen';
 
 const THEME_STORAGE_KEY = 'growthpilot-theme-id';
 const SETTINGS_STORAGE_KEY = 'growthpilot-settings-v1';
@@ -595,20 +594,7 @@ export default function App() {
     );
   }, [leads, searchQuery]);
 
-  // Privacy Lock Gate
-  if (
-    authChecked &&
-    !authUser &&
-    !previewBypass &&
-    settings.privacySecurity.requireSignInOnLaunch
-  ) {
-    return (
-      <AuthScreen
-        onAuthenticated={loadAuthenticatedWorkspace}
-        onContinuePreview={() => setPreviewBypass(true)}
-      />
-    );
-  }
+  // Sign-in is disabled: always open the local workspace preview.
 
   return (
     <div
@@ -669,7 +655,7 @@ export default function App() {
             }
             onToggleMobileNav={() => setMobileNavOpen(true)}
             authUser={authUser}
-            onOpenAuth={() => setAuthModalOpen(true)}
+            onOpenAuth={() => showToast('Sign-in is disabled in this build')}
             onSignOut={() => handleSignOut()}
             onToggleAiDrawer={() => setAiDrawerOpen((prev) => !prev)}
             dateFormat={settings.general.dateFormat}
@@ -937,13 +923,7 @@ export default function App() {
         />
       )}
 
-      {authModalOpen && (
-        <AuthScreen
-          isModal={true}
-          onCloseModal={() => setAuthModalOpen(false)}
-          onAuthenticated={loadAuthenticatedWorkspace}
-        />
-      )}
+}
 
       <UpgradeModal open={upgradeOpen} onClose={() => setUpgradeOpen(false)} />
 
