@@ -85,7 +85,12 @@ export async function apiFetchStream(
     headers.set('Content-Type', 'application/json');
   }
 
-  const res = await fetch(url, { ...init, headers });
+  // Capacitor's Android WebView has a local origin, so relative API paths
+  // would point at the app shell instead of the Railway backend.
+  const requestUrl = Capacitor.isNativePlatform()
+    ? new URL(url, 'https://growthpiliot-ai-production.up.railway.app').toString()
+    : url;
+  const res = await fetch(requestUrl, { ...init, headers });
 
   if (!res.ok) {
     const data = await res.json().catch(() => ({}));
