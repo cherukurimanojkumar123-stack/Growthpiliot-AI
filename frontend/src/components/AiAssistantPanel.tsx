@@ -133,11 +133,6 @@ export const AiAssistantPanel: React.FC<AiAssistantPanelProps> = ({
 
     if (!clean || loading) return;
 
-    if (!authUser) {
-      onOpenAuth();
-      return;
-    }
-
     setError(null);
     setLoading(true);
 
@@ -172,14 +167,25 @@ export const AiAssistantPanel: React.FC<AiAssistantPanelProps> = ({
     let completed = false;
 
     try {
-      const response = await apiFetchStream('/api/chat/ask', {
-        method: 'POST',
-        signal: controller.signal,
-        body: JSON.stringify({
-          message: clean,
-          activeWorkspaceName,
-        }),
-      });
+      const response = await apiFetchStream(
+        authUser ? '/api/chat/ask' : '/api/chat/guest-ask',
+        {
+          method: 'POST',
+          signal: controller.signal,
+          body: JSON.stringify({
+            message: clean,
+            activeWorkspaceName,
+            ...(authUser ? {} : {
+              recentMessages: messages.slice(-12).map(({ role, content }) => ({ role, content })),
+              modelTier: settings.aiBehavior.modelTier,
+              responseStyle: settings.aiBehavior.responseStyle,
+              assistantMode: settings.chatPreferences.assistantMode,
+              customSystemPrompt: settings.aiBehavior.customSystemPrompt,
+              thinkingDepth: settings.aiBehavior.thinkingDepth,
+            }),
+          }),
+        }
+      );
 
       if (!response.body) {
         throw new Error('Streaming response is not available.');
@@ -408,30 +414,17 @@ export const AiAssistantPanel: React.FC<AiAssistantPanelProps> = ({
         </div>
       </div>
 
-      {/* Sign-in Prompt Banner */}
+      {/* Guest mode notice */}
       {!authUser && (
         <div
-          className="px-4 py-3 border-b flex items-center justify-between gap-2 text-[12px]"
+          className="px-4 py-2 border-b text-[11px]"
           style={{
             backgroundColor: 'var(--gp-accent-soft)',
             borderColor: 'var(--gp-border)',
+            color: 'var(--gp-text-muted)',
           }}
         >
-          <span
-            className="flex items-center gap-1.5"
-            style={{ color: 'var(--gp-text-primary)' }}
-          >
-            <Lock size={13} style={{ color: 'var(--gp-accent-bright)' }} />
-            Sign in to verify live database metrics with Gemini AI
-          </span>
-
-          <button
-            onClick={onOpenAuth}
-            className="px-2.5 py-1 rounded-lg text-[11.5px] font-semibold text-white shrink-0 cursor-pointer"
-            style={{ backgroundColor: 'var(--gp-accent)' }}
-          >
-            Sign In
-          </button>
+          Guest mode · AI answers are not connected to private database records.
         </div>
       )}
 

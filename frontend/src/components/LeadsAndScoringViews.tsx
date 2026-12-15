@@ -11,6 +11,26 @@ import {
 } from 'lucide-react';
 import { LeadRecord } from '../data/growthPilotData';
 
+// Deal value contributes a capped, transparent bonus to the lead's base
+// engagement/fit/recency score so new leads are not all assigned the same score.
+const getDealValuePoints = (value: number): number => {
+  if (!Number.isFinite(value) || value <= 0) return 0;
+  if (value < 10000) return 1;
+  if (value < 25000) return 3;
+  if (value < 50000) return 6;
+  if (value < 100000) return 10;
+  if (value < 250000) return 14;
+  return 18;
+};
+
+const calculateLeadScore = (
+  dealValue: number,
+  engagementPts = 31,
+  fitPts = 28,
+  recencyPts = 22
+): number =>
+  Math.min(99, engagementPts + fitPts + recencyPts + getDealValuePoints(dealValue));
+
 interface LeadManagementViewProps {
   leads: LeadRecord[];
   searchQuery: string;
@@ -83,7 +103,7 @@ export const LeadManagementView: React.FC<LeadManagementViewProps> = ({
       channel: formChannel,
       stage: 'New',
       dealValue: Number(formDeal) || 25000,
-      aiScore: 81,
+      aiScore: calculateLeadScore(Number(formDeal) || 25000, 31, 28, 22),
       intentSignal: 'Inbound workspace signup · Pricing overview viewed',
       engagementPts: 31,
       fitPts: 28,
@@ -371,7 +391,7 @@ export const LeadManagementView: React.FC<LeadManagementViewProps> = ({
                                   : 'var(--gp-accent-bright)',
                             }}
                           >
-                            {lead.aiScore}
+                            {calculateLeadScore(lead.dealValue, lead.engagementPts, lead.fitPts, lead.recencyPts)}
                           </span>
                         </td>
                         <td className="py-3 px-4 text-right" onClick={(e) => e.stopPropagation()}>
@@ -430,7 +450,7 @@ export const LeadManagementView: React.FC<LeadManagementViewProps> = ({
                     }}
                   >
                     <div className="text-[18px] font-bold tabular-nums leading-none">
-                      {selectedLead.aiScore}
+                      {calculateLeadScore(selectedLead.dealValue, selectedLead.engagementPts, selectedLead.fitPts, selectedLead.recencyPts)}
                     </div>
                     <div className="text-[10px] font-semibold mt-0.5">AI Score</div>
                   </div>
@@ -468,6 +488,7 @@ export const LeadManagementView: React.FC<LeadManagementViewProps> = ({
                     <ScoreBar label="Engagement" val={selectedLead.engagementPts} max={40} />
                     <ScoreBar label="Firmographic Fit" val={selectedLead.fitPts} max={35} />
                     <ScoreBar label="Recency & Intent" val={selectedLead.recencyPts} max={25} />
+                    <ScoreBar label="Deal Value" val={getDealValuePoints(selectedLead.dealValue)} max={18} />
                   </div>
                 </div>
               </div>
@@ -561,12 +582,13 @@ export const LeadScoringView: React.FC<LeadScoringViewProps> = ({
         const normEng = (l.engagementPts / 40) * 100;
         const normFit = (l.fitPts / 35) * 100;
         const normRec = (l.recencyPts / 25) * 100;
-        const computed = Math.round(
+        const behaviorScore = Math.round(
           (normEng * activeWeights.engagement +
             normFit * activeWeights.fit +
             normRec * activeWeights.recency) /
             totalWeight
         );
+        const computed = behaviorScore + getDealValuePoints(l.dealValue);
         return { ...l, computedScore: Math.min(99, computed) };
       })
       .sort((a, b) => b.computedScore - a.computedScore);

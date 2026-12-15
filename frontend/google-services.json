@@ -1,0 +1,71 @@
+{
+  "project_info": {
+    "project_number": "141980956148",
+    "project_id": "delta-sunup-vlhpf",
+    "storage_bucket": "delta-sunup-vlhpf.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:141980956148:android:38b0bee5fb7b3d0954f5a1",
+        "android_client_info": {
+          "package_name": "com.growthpilot.ai"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "141980956148-3kv31tcvnj6rrk4jspnf7u45d97ffstu.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.growthpilot.ai",
+            "certificate_hash": "91c9e0c250212b27d7dcfc8e5227d175fd62e943"
+          }
+        },
+        {
+          "client_id": "141980956148-81cr2ugktkmia396gvnqkeoj97i1k9t7.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.growthpilot.ai",
+            "certificate_hash": "a83f1265eaaaea41f464b585c9d498448fad1f16"
+          }
+        },
+        {
+          "client_id": "141980956148-sg236hj4qhq7cfeic4fuh7s65pf6su62.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.growthpilot.ai",
+            "certificate_hash": "c4edc7de8f71fd33333eff0d8721682c1f79fcc2"
+          }
+        },
+        {
+          "client_id": "141980956148-v1ept0nqeqbpaqr5hoa691b7v91dpq2m.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.growthpilot.ai",
+            "certificate_hash": "adb9bd17fee50583ceffafe40d4d31d1c10c8df5"
+          }
+        },
+        {
+          "client_id": "141980956148-t6u3onssnatcbskqmhd4pquaebrkjpbm.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDCFLUMzj0j5Q-Vj357yEu3m-mSAulVgaM"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "141980956148-t6u3onssnatcbskqmhd4pquaebrkjpbm.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

@@ -1,0 +1,39 @@
+name: Refresh frontend Bun lockfile
+
+on:
+  push:
+    branches:
+      - codex/complete-growthpilot
+    paths:
+      - "frontend/package.json"
+      - "frontend/bun.lock"
+      - ".github/workflows/refresh-bun-lock.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  refresh-lock:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout branch
+        uses: actions/checkout@v4
+        with:
+          ref: codex/complete-growthpilot
+          token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+      - name: Regenerate lockfile
+        working-directory: frontend
+        run: bun install
+      - name: Commit updated lockfile
+        run: |
+          if ! git diff --quiet -- frontend/bun.lock; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add frontend/bun.lock
+            git commit -m "chore: refresh frontend Bun lockfile"
+            git push
+          else
+            echo "Bun lockfile is already up to date."
+          fi

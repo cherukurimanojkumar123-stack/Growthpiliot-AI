@@ -46,23 +46,53 @@ export async function upsertGoogleUser(
   displayName: string
 ) {
   try {
-    const normalizedEmail = email.toLowerCase();
-    const [userRow] = await db
-      .insert(users)
-      .values({
-        uid,
-        email: normalizedEmail,
-        displayName: displayName || normalizedEmail.split('@')[0],
-        authProvider: 'google',
-      })
-      .onConflictDoUpdate({
-        target: users.uid,
-        set: {
-          email: normalizedEmail,
-          displayName: displayName || normalizedEmail.split('@')[0],
-        },
-      })
-      .returning();
+    const normalizedEmail = email.trim().toLowerCase();
+    const normalizedName = displayName || normalizedEmail.split('@')[0];
+
+    // Prefer an existing Firebase UID. If the same verified email already
+    // has a password account, link that row instead of inserting a duplicate
+    // email (users.email is unique).
+    const [uidMatch] = await db
+      .select()
+      .from(users)
+      .where(eq(users.uid, uid))
+      .limit(1);
+
+    let userRow = uidMatch;
+    if (uidMatch) {
+      const [updated] = await db
+        .update(users)
+        .set({ email: normalizedEmail, displayName: normalizedName })
+        .where(eq(users.id, uidMatch.id))
+        .returning();
+      userRow = updated;
+    } else {
+      const [emailMatch] = await db
+        .select()
+        .from(users)
+        .where(eq(users.email, normalizedEmail))
+        .limit(1);
+
+      if (emailMatch) {
+        const [linked] = await db
+          .update(users)
+          .set({ uid, displayName: normalizedName, authProvider: 'google' })
+          .where(eq(users.id, emailMatch.id))
+          .returning();
+        userRow = linked;
+      } else {
+        const [created] = await db
+          .insert(users)
+          .values({
+            uid,
+            email: normalizedEmail,
+            displayName: normalizedName,
+            authProvider: 'google',
+          })
+          .returning();
+        userRow = created;
+      }
+    }
 
     await seedUserWorkspaceIfEmpty(userRow.id);
     return userRow;

@@ -3,9 +3,13 @@ import crypto from 'crypto';
 import { adminAuth } from '../lib/firebase-admin.ts';
 import { findUserByUid } from '../db/users.ts';
 
-// Ephemeral fallback secret per process if SESSION_SECRET is not set
-const RUNTIME_SESSION_SECRET =
-  process.env['SESSION_SECRET'] || crypto.randomBytes(32).toString('hex');
+function getSessionSecret(): string {
+  const secret = process.env['SESSION_SECRET'];
+  if (!secret || secret.length < 32) {
+    throw new Error('SESSION_SECRET must be configured with at least 32 characters.');
+  }
+  return secret;
+}
 
 export interface AuthenticatedPrincipal {
   userId: number;
@@ -28,7 +32,7 @@ export function signSessionToken(payload: {
   const exp = Math.floor(Date.now() / 1000) + 60 * 60 * 24 * 7; // 7 days
   const body = Buffer.from(JSON.stringify({ ...payload, exp })).toString('base64url');
   const sig = crypto
-    .createHmac('sha256', RUNTIME_SESSION_SECRET)
+    .createHmac('sha256', getSessionSecret())
     .update(`${header}.${body}`)
     .digest('base64url');
   return `${header}.${body}.${sig}`;
@@ -43,7 +47,7 @@ export function verifySessionToken(token: string): {
   if (parts.length !== 3) return null;
   const [header, body, sig] = parts;
   const expectedSig = crypto
-    .createHmac('sha256', RUNTIME_SESSION_SECRET)
+    .createHmac('sha256', getSessionSecret())
     .update(`${header}.${body}`)
     .digest('base64url');
 
@@ -68,20 +72,52 @@ export function verifySessionToken(token: string): {
   }
 }
 
+export function setSessionCookie(res: Response, token: string): void {
+  res.cookie('gp_session', token, {
+    httpOnly: true,
+    secure: process.env['NODE_ENV'] === 'production',
+    sameSite: 'lax',
+    path: '/',
+    maxAge: 7 * 24 * 60 * 60 * 1000,
+  });
+}
+
+export function clearSessionCookie(res: Response): void {
+  res.clearCookie('gp_session', {
+    httpOnly: true,
+    secure: process.env['NODE_ENV'] === 'production',
+    sameSite: 'lax',
+    path: '/',
+  });
+}
+
+function readSessionCookie(req: Request): string | null {
+  const cookieHeader = req.headers.cookie;
+  if (!cookieHeader) return null;
+  const entry = cookieHeader.split(';').map((part) => part.trim())
+    .find((part) => part.startsWith('gp_session='));
+  if (!entry) return null;
+  try {
+    return decodeURIComponent(entry.slice('gp_session='.length)) || null;
+  } catch {
+    return null;
+  }
+}
+
 export const requireAuth = async (
   req: AuthRequest,
   res: Response,
   next: NextFunction
 ): Promise<void> => {
   const authHeader = req.headers.authorization;
-  if (!authHeader || !authHeader.startsWith('Bearer ')) {
-    res.status(401).json({ error: 'Authentication required. Please sign in.' });
-    return;
-  }
+  const bearerToken =
+    authHeader?.startsWith('Bearer ')
+      ? authHeader.slice('Bearer '.length).trim()
+      : '';
+  const token = bearerToken || readSessionCookie(req);
 
-  const token = authHeader.slice('Bearer '.length).trim();
   if (!token) {
-    res.status(401).json({ error: 'Authentication required. Empty token.' });
+    res.status(401).json({ error: 'Authentication required. Please sign in.' });
     return;
   }
 

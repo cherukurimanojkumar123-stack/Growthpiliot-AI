@@ -11,6 +11,8 @@ import {
   AuthRequest,
   requireAuth,
   signSessionToken,
+  setSessionCookie,
+  clearSessionCookie,
 } from './src/middleware/auth.ts';
 import {
   clearUserChatMessages,
@@ -85,7 +87,39 @@ function getGeminiClient(): GoogleGenAI | null {
 
 async function startServer() {
   const app = express();
+  // Permit the Capacitor Android WebView to call the Railway API directly.
+  // The website remains same-origin; only known local app origins are allowed.
+  const capacitorOrigins = new Set([
+    'https://localhost',
+    'http://localhost',
+    'capacitor://localhost',
+  ]);
+  app.use((req, res, next) => {
+    const origin = req.headers.origin;
+    if (origin && capacitorOrigins.has(origin)) {
+      res.setHeader('Access-Control-Allow-Origin', origin);
+      res.setHeader('Vary', 'Origin');
+      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
+      res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type');
+    }
+    if (req.method === 'OPTIONS') {
+      res.sendStatus(204);
+      return;
+    }
+    next();
+  });
   app.use(express.json({ limit: '1mb' }));
+  app.use((_req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Frame-Options', 'DENY');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    next();
+  });
+
+  // Fail fast rather than issuing sessions that break after a restart.
+  if (!process.env['SESSION_SECRET'] || process.env['SESSION_SECRET'].length < 32) {
+    throw new Error('Set SESSION_SECRET to a stable random value of at least 32 characters.');
+  }
 
   // --- Protected FastAPI AI proxy ---
   app.post('/api/ai/score-lead', requireAuth, async (req, res) => {
@@ -211,6 +245,7 @@ async function startServer() {
         email: userRow.email,
       });
 
+      setSessionCookie(res, token);
       res.status(201).json({
         token,
         user: {
@@ -258,6 +293,7 @@ async function startServer() {
         email: userRow.email,
       });
 
+      setSessionCookie(res, token);
       res.json({
         token,
         user: {
@@ -271,6 +307,11 @@ async function startServer() {
       console.error('Login error:', error);
       res.status(500).json({ error: 'Unable to sign in right now.' });
     }
+  });
+
+  app.post('/api/auth/logout', (_req, res) => {
+    clearSessionCookie(res);
+    res.status(204).end();
   });
 
   app.post('/api/auth/google-sync', async (req, res) => {
@@ -474,6 +515,139 @@ async function startServer() {
       res.status(500).json({
         error: error instanceof Error ? error.message : 'Failed to update post.',
       });
+    }
+  });
+
+  // --- Local Guest Gemini Chat (no account or private DB access) ---
+  app.post('/api/chat/guest-ask', async (req, res) => {
+    try {
+      const {
+        message,
+        activeWorkspaceName,
+        recentMessages,
+        modelTier,
+        responseStyle,
+        assistantMode,
+        customSystemPrompt,
+        thinkingDepth,
+      } = req.body || {};
+
+      if (typeof message !== 'string' || !message.trim()) {
+        res.status(400).json({ error: 'Please enter a question for GrowthPilot AI.' });
+        return;
+      }
+
+      const ai = getGeminiClient();
+      if (!ai) {
+        res.status(503).json({
+          error: 'Gemini API key is not configured. Live AI answers are unavailable until GEMINI_API_KEY is added to Railway.',
+        });
+        return;
+      }
+
+      const allowedModels = ['gemini-4-hydrogen', 'gemini-3.5-flash-lite'];
+      const selectedModel = allowedModels.includes(modelTier) ? modelTier : 'gemini-4-hydrogen';
+      const styleGuidance =
+        responseStyle === 'Concise'
+          ? 'Keep responses crisp, structured, and under 120 words using clean bullet points.'
+          : responseStyle === 'Detailed Executive'
+          ? 'Provide thorough strategic analysis, quantitative reasoning, and step-by-step execution guidance.'
+          : 'Be clear, practical, and balanced with actionable recommendations.';
+      const modeGuidance =
+        assistantMode === 'Business Growth Pilot'
+          ? 'Act as GrowthPilot AI, an expert Business Growth & Marketing Automation strategist.'
+          : 'Act as a helpful, accurate general-purpose assistant.';
+      const systemInstruction = `${modeGuidance}
+${styleGuidance}
+Guest mode: You do not have access to private database records, live leads, or synced workspace metrics. Never claim that you checked or retrieved private workspace data. You may use the workspace name as context: ${String(activeWorkspaceName || 'Guest Workspace').slice(0, 100)}.
+Custom User Direction: ${typeof customSystemPrompt === 'string' ? customSystemPrompt.slice(0, 1500) : ''}`;
+
+      const safeHistory = Array.isArray(recentMessages)
+        ? recentMessages.slice(-12).filter((item: any) =>
+            item && (item.role === 'user' || item.role === 'assistant') &&
+            typeof item.content === 'string'
+          ).map((item: any) => `${item.role === 'user' ? 'User' : 'Assistant'}: ${item.content.slice(0, 4000)}`)
+        : [];
+      const prompt = [
+        ...safeHistory,
+        `User: ${message.trim().slice(0, 4000)}`,
+      ].join('\n');
+
+      const thinkingLevelMap: Record<string, ThinkingLevel> = {
+        LOW: ThinkingLevel.LOW,
+        MEDIUM: ThinkingLevel.MEDIUM,
+        HIGH: ThinkingLevel.HIGH,
+      };
+
+      res.status(200);
+      res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+      res.setHeader('Cache-Control', 'no-cache, no-transform');
+      res.setHeader('Connection', 'keep-alive');
+      res.setHeader('X-Accel-Buffering', 'no');
+      res.flushHeaders();
+
+      let answer = '';
+      const stream = await ai.models.generateContentStream({
+        model: selectedModel,
+        contents: prompt,
+        config: {
+          systemInstruction,
+          ...(selectedModel === 'gemini-4-hydrogen'
+            ? { thinkingConfig: { thinkingLevel: thinkingLevelMap[thinkingDepth] || ThinkingLevel.LOW } }
+            : {}),
+        },
+      });
+
+      for await (const chunk of stream) {
+        const text = chunk.text || '';
+        if (text) {
+          answer += text;
+          if (!res.destroyed) {
+            res.write(`data: ${JSON.stringify({ type: 'chunk', text })}\n\n`);
+          }
+        }
+      }
+
+      if (!answer.trim()) {
+        answer = 'I could not generate a response for that question. Please try rephrasing.';
+        if (!res.destroyed) res.write(`data: ${JSON.stringify({ type: 'chunk', text: answer })}\n\n`);
+      }
+
+      const now = new Date().toISOString();
+      const userMessage: ChatMessage = {
+        id: `guest-u-${Date.now()}`,
+        role: 'user',
+        content: message.trim(),
+        createdAt: now,
+      };
+      const assistantMessage: ChatMessage = {
+        id: `guest-a-${Date.now() + 1}`,
+        role: 'assistant',
+        content: answer,
+        createdAt: new Date().toISOString(),
+      };
+
+      if (!res.destroyed) {
+        res.write(`data: ${JSON.stringify({
+          type: 'done',
+          userMessage,
+          assistantMessage,
+          modelUsed: selectedModel,
+          groundedInDatabase: false,
+        })}\n\n`);
+        res.end();
+      }
+    } catch (error: unknown) {
+      console.error('Guest Gemini chat error:', error);
+      const errorMessage = error instanceof Error ? error.message : 'Failed to reach Gemini AI.';
+      if (res.headersSent) {
+        if (!res.destroyed) {
+          res.write(`data: ${JSON.stringify({ type: 'error', error: errorMessage })}\n\n`);
+          res.end();
+        }
+      } else {
+        res.status(500).json({ error: errorMessage });
+      }
     }
   });
 
@@ -760,7 +934,8 @@ ${workspaceContext}`;
     });
   }
 
-  const port = Number(process.env['PORT'] || 3000);
+  // Match the Railway public domain's configured target port.
+  const port = 3000;
   app.listen(port, '0.0.0.0', () => {
     console.log(`GrowthPilot server listening on http://0.0.0.0:${port}`);
   });

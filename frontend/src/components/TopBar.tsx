@@ -434,75 +434,7 @@ export const TopBar: React.FC<TopBarProps> = ({
             )}
           </div>
 
-          {/* User Profile / Sign In & Sign Out Dropdown */}
-          {authUser ? (
-            <div className="relative" ref={profileRef}>
-              <button
-                onClick={() => setProfileOpen(!profileOpen)}
-                className="flex items-center gap-2.5 pl-1.5 pr-2 py-1 rounded-full transition-colors cursor-pointer"
-                style={{ color: 'var(--gp-text-primary)' }}
-              >
-                <div className="hidden sm:block text-right leading-tight">
-                  <div className="text-[13px] font-semibold">{authUser.displayName}</div>
-                  <div className="text-[11px]" style={{ color: 'var(--gp-text-muted)' }}>
-                    {authUser.email}
-                  </div>
-                </div>
-                <img
-                  src="/src/assets/images/growthpilot_user_avatar_1797160822661.jpg"
-                  alt={`${authUser.displayName} profile avatar`}
-                  referrerPolicy="no-referrer"
-                  className="w-9 h-9 rounded-full object-cover border"
-                  style={{ borderColor: 'var(--gp-accent-bright)' }}
-                />
-              </button>
-
-              {profileOpen && (
-                <div
-                  className="absolute right-0 mt-2 w-56 rounded-2xl border p-2 shadow-2xl z-50"
-                  style={{
-                    backgroundColor: 'var(--gp-surface)',
-                    borderColor: 'var(--gp-border-strong)',
-                  }}
-                >
-                  <button
-                    onClick={() => {
-                      setProfileOpen(false);
-                      onSelectView('settings');
-                    }}
-                    className="w-full text-left px-3 py-2 rounded-xl text-[12.5px] font-medium cursor-pointer"
-                    style={{ color: 'var(--gp-text-primary)' }}
-                  >
-                    GrowthPilot AI Settings
-                  </button>
-                  <button
-                    onClick={() => {
-                      setProfileOpen(false);
-                      onSignOut();
-                    }}
-                    className="w-full text-left px-3 py-2 rounded-xl text-[12.5px] font-medium flex items-center gap-2 cursor-pointer"
-                    style={{ color: '#FCA5A5' }}
-                  >
-                    <LogOut size={13} />
-                    <span>Sign Out & Lock</span>
-                  </button>
-                </div>
-              )}
-            </div>
-          ) : (
-            <button
-              onClick={onOpenAuth}
-              className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border text-[12.5px] font-semibold cursor-pointer whitespace-nowrap"
-              style={{
-                backgroundColor: 'var(--gp-surface)',
-                borderColor: 'var(--gp-accent-bright)',
-                color: 'var(--gp-text-primary)',
-              }}
-            >
-              <LogIn size={14} style={{ color: 'var(--gp-accent-bright)' }} />
-              <span>Sign In / Up</span>
-            </button>
-          )}
+          {/* Sign-in controls removed; workspace opens directly. */}
         </div>
       </div>
 
@@ -534,6 +466,15 @@ export const TopBar: React.FC<TopBarProps> = ({
         </div>
 
         <div className="flex items-center gap-2.5">
+          {!authUser && (
+            <button
+              onClick={onOpenAuth}
+              className="px-3.5 py-1.5 rounded-xl text-[12px] font-semibold text-white transition-transform hover:scale-[1.02] cursor-pointer whitespace-nowrap"
+              style={{ backgroundColor: 'var(--gp-accent)' }}
+            >
+              Sign In / Sign Up
+            </button>
+          )}
           <div className="relative" ref={dateRef}>
             <button
               onClick={() => setDateMenuOpen(!dateMenuOpen)}
