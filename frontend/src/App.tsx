@@ -1,7 +1,6 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Bot, X } from 'lucide-react';
-import { onAuthStateChanged } from 'firebase/auth';
 import {
   DateRangePreset,
   FollowUpSequence,
@@ -19,14 +18,13 @@ import {
   DEFAULT_GROWTHPILOT_SETTINGS,
   GrowthPilotSettings,
 } from './types/settings';
-import { auth, logOutFirebase } from './lib/firebase';
+import { logOutFirebase } from './lib/firebase';
 import {
   AuthUser,
   ChatMessageItem,
   apiFetch,
   fetchWorkspaceBundle,
   setInMemorySessionToken,
-  syncGoogleSession,
 } from './lib/apiClient';
 import { Sidebar } from './components/Sidebar';
 import { TopBar } from './components/TopBar';
@@ -51,6 +49,8 @@ import { AiAssistantPanel } from './components/AiAssistantPanel';
 
 const THEME_STORAGE_KEY = 'growthpilot-theme-id';
 const SETTINGS_STORAGE_KEY = 'growthpilot-settings-v1';
+const LOCAL_DATA_KEYS = { workspaces: 'growthpilot-local-workspaces-v1', leads: 'growthpilot-local-leads-v1', sequences: 'growthpilot-local-sequences-v1', socialPosts: 'growthpilot-local-social-posts-v1', chatMessages: 'growthpilot-local-chat-messages-v1' };
+function readLocalData<T>(key: string, fallback: T): T { try { const raw = localStorage.getItem(key); return raw ? JSON.parse(raw) as T : fallback; } catch { return fallback; } }
 
 function mergeSettings(
   raw: Partial<GrowthPilotSettings> | null | undefined
@@ -107,17 +107,17 @@ export default function App() {
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [aiDrawerOpen, setAiDrawerOpen] = useState(false);
 
-  const [workspaces, setWorkspaces] = useState<WorkspaceItem[]>(INITIAL_WORKSPACES);
+  const [workspaces, setWorkspaces] = useState<WorkspaceItem[]>(() => readLocalData(LOCAL_DATA_KEYS.workspaces, INITIAL_WORKSPACES));
   const [activeWorkspaceId, setActiveWorkspaceId] = useState<string>(INITIAL_WORKSPACES[0].id);
 
   const [datePreset, setDatePreset] = useState<DateRangePreset>('30d');
   const [searchQuery, setSearchQuery] = useState('');
   const [unreadReportsCount, setUnreadReportsCount] = useState(2);
 
-  const [leads, setLeads] = useState<LeadRecord[]>(INITIAL_LEADS);
-  const [sequences, setSequences] = useState<FollowUpSequence[]>(INITIAL_SEQUENCES);
-  const [socialPosts, setSocialPosts] = useState<SocialPost[]>(INITIAL_SOCIAL_POSTS);
-  const [chatMessages, setChatMessages] = useState<ChatMessageItem[]>([]);
+  const [leads, setLeads] = useState<LeadRecord[]>(() => readLocalData(LOCAL_DATA_KEYS.leads, INITIAL_LEADS));
+  const [sequences, setSequences] = useState<FollowUpSequence[]>(() => readLocalData(LOCAL_DATA_KEYS.sequences, INITIAL_SEQUENCES));
+  const [socialPosts, setSocialPosts] = useState<SocialPost[]>(() => readLocalData(LOCAL_DATA_KEYS.socialPosts, INITIAL_SOCIAL_POSTS));
+  const [chatMessages, setChatMessages] = useState<ChatMessageItem[]>(() => readLocalData(LOCAL_DATA_KEYS.chatMessages, []));
 
   const [upgradeOpen, setUpgradeOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -142,6 +142,13 @@ export default function App() {
       // Ignore storage errors
     }
   }, [settings]);
+
+  // Guest data persists only in this browser/app installation.
+  useEffect(() => { try { localStorage.setItem(LOCAL_DATA_KEYS.workspaces, JSON.stringify(workspaces)); } catch { showToast('Device storage is full; workspace changes may not persist.'); } }, [workspaces]);
+  useEffect(() => { try { localStorage.setItem(LOCAL_DATA_KEYS.leads, JSON.stringify(leads)); } catch { showToast('Device storage is full; lead changes may not persist.'); } }, [leads]);
+  useEffect(() => { try { localStorage.setItem(LOCAL_DATA_KEYS.sequences, JSON.stringify(sequences)); } catch { showToast('Device storage is full; sequence changes may not persist.'); } }, [sequences]);
+  useEffect(() => { try { localStorage.setItem(LOCAL_DATA_KEYS.socialPosts, JSON.stringify(socialPosts)); } catch { showToast('Device storage is full; post changes may not persist.'); } }, [socialPosts]);
+  useEffect(() => { try { localStorage.setItem(LOCAL_DATA_KEYS.chatMessages, JSON.stringify(chatMessages)); } catch { showToast('Device storage is full; chat history may not persist.'); } }, [chatMessages]);
 
   const activeSyncUidRef = useRef<string | null>(null);
 
@@ -180,27 +187,7 @@ export default function App() {
     }
   };
 
-  // Restore Firebase Google session
-  useEffect(() => {
-    const unsub = onAuthStateChanged(auth, async (fbUser) => {
-      try {
-        if (fbUser) {
-          const synced = await syncGoogleSession();
-          await loadAuthenticatedWorkspace(synced);
-        } else {
-          // Restore the HttpOnly password session after a page refresh.
-          const session = await apiFetch<{ user: AuthUser }>('/api/auth/me');
-          await loadAuthenticatedWorkspace(session.user);
-        }
-      } catch {
-        // A missing/expired session is expected for signed-out visitors.
-      } finally {
-        setAuthChecked(true);
-      }
-    });
-
-    return () => unsub();
-  }, []);
+  // Guest mode: no sign-in or remote workspace session is restored.
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
@@ -749,7 +736,7 @@ export default function App() {
                 }
                 messages={chatMessages}
                 onMessagesChange={setChatMessages}
-                onOpenAuth={() => setAuthModalOpen(true)}
+                onOpenAuth={() => showToast('Guest mode is active. Your data stays on this device.')}
               />
             )}
 
@@ -795,7 +782,7 @@ export default function App() {
                   showToast(`Theme switched to ${APP_THEMES[id].name}`);
                 }}
                 authUser={authUser}
-                onOpenAuth={() => setAuthModalOpen(true)}
+                onOpenAuth={() => showToast('Guest mode is active. Your data stays on this device.')}
                 onSignOut={() => handleSignOut()}
                 onClearChatHistory={async () => {
                   if (authUser) {
@@ -919,11 +906,10 @@ export default function App() {
           }
           messages={chatMessages}
           onMessagesChange={setChatMessages}
-          onOpenAuth={() => setAuthModalOpen(true)}
+          onOpenAuth={() => showToast('Guest mode is active. Your data stays on this device.')}
         />
       )}
 
-}
 
       <UpgradeModal open={upgradeOpen} onClose={() => setUpgradeOpen(false)} />
 
