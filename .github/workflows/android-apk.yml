@@ -5,6 +5,9 @@ on:
     branches:
       - codex/complete-growthpilot
   workflow_dispatch:
+  pull_request:
+    branches:
+      - hybrid-react-fastapi
 
 permissions:
   contents: read
