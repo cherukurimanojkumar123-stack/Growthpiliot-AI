@@ -778,7 +778,8 @@ ${workspaceContext}`;
     });
   }
 
-  const port = Number(process.env['PORT'] || 3000);
+  // Match the Railway public domain's configured target port.
+  const port = 3000;
   app.listen(port, '0.0.0.0', () => {
     console.log(`GrowthPilot server listening on http://0.0.0.0:${port}`);
   });
