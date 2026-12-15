@@ -35,6 +35,12 @@ function resolveApiUrl(url: string): string {
     : url;
 }
 
+function resolveApiUrl(url: string): string {
+  return Capacitor.isNativePlatform()
+    ? new URL(url, 'https://growthpiliot-ai-production.up.railway.app').toString()
+    : url;
+}
+
 async function resolveBearerToken(): Promise<string | null> {
   if (Capacitor.isNativePlatform()) {
     const { user } = await FirebaseAuthentication.getCurrentUser();
