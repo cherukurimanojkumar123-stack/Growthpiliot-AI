@@ -184,15 +184,20 @@ export default function App() {
   // Restore Firebase Google session
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, async (fbUser) => {
-      if (fbUser) {
-        try {
+      try {
+        if (fbUser) {
           const synced = await syncGoogleSession();
           await loadAuthenticatedWorkspace(synced);
-        } catch {
-          // Ignore if Google session expired
+        } else {
+          // Restore the HttpOnly password session after a page refresh.
+          const session = await apiFetch<{ user: AuthUser }>('/api/auth/me');
+          await loadAuthenticatedWorkspace(session.user);
         }
+      } catch {
+        // A missing/expired session is expected for signed-out visitors.
+      } finally {
+        setAuthChecked(true);
       }
-      setAuthChecked(true);
     });
 
     return () => unsub();
@@ -280,6 +285,7 @@ export default function App() {
     reason = 'Signed out and workspace locked'
   ) => {
     activeSyncUidRef.current = null;
+    await fetch('/api/auth/logout', { method: 'POST' }).catch(() => undefined);
     setInMemorySessionToken(null);
 
     await logOutFirebase().catch(() => undefined);
