@@ -1,11 +1,9 @@
 import React, { useState } from 'react';
-import { Lock, Mail, User, ArrowRight, ShieldCheck, Chrome } from 'lucide-react';
-import { signInWithGoogle } from '../lib/firebase';
+import { Lock, Mail, User, ArrowRight, ShieldCheck } from 'lucide-react';
 import {
   AuthUser,
   loginWithEmail,
   registerWithEmail,
-  syncGoogleSession,
 } from '../lib/apiClient';
 
 interface AuthScreenProps {
@@ -45,24 +43,6 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
     }
   };
 
-  const handleGoogleSignIn = async () => {
-    setError(null);
-    setLoading(true);
-    try {
-      const nativeIdToken = await signInWithGoogle();
-      const user = await syncGoogleSession(nativeIdToken ?? undefined);
-      onAuthenticated(user);
-    } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : 'Google sign-in was cancelled or failed.'
-      );
-    } finally {
-      setLoading(false);
-    }
-  };
-
   const card = (
     <div
       className="w-full max-w-[440px] rounded-[26px] p-7 border shadow-2xl"
@@ -91,7 +71,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
               GrowthPilot Private Workspace
             </h2>
             <p className="text-[12px]" style={{ color: 'var(--gp-text-muted)' }}>
-              Sign in or create an account to protect your data
+              Secure access to your GrowthPilot workspace
             </p>
           </div>
         </div>
@@ -262,29 +242,6 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
         </button>
       </form>
 
-      <div className="flex items-center gap-3 my-4">
-        <div className="flex-1 h-px" style={{ backgroundColor: 'var(--gp-border)' }} />
-        <span className="text-[11px]" style={{ color: 'var(--gp-text-muted)' }}>
-          OR
-        </span>
-        <div className="flex-1 h-px" style={{ backgroundColor: 'var(--gp-border)' }} />
-      </div>
-
-      <button
-        type="button"
-        onClick={handleGoogleSignIn}
-        disabled={loading}
-        className="w-full py-2.5 px-4 rounded-xl border text-[13px] font-semibold flex items-center justify-center gap-2 cursor-pointer transition-colors disabled:opacity-60"
-        style={{
-          backgroundColor: 'var(--gp-surface-alt)',
-          borderColor: 'var(--gp-border-strong)',
-          color: 'var(--gp-text-primary)',
-        }}
-      >
-        <Chrome size={16} style={{ color: 'var(--gp-accent-bright)' }} />
-        <span>Continue with Google</span>
-      </button>
-
       {onContinuePreview && (
         <button
           type="button"
@@ -292,7 +249,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
           className="w-full mt-3 py-1.5 text-[12px] font-medium text-center cursor-pointer hover:underline"
           style={{ color: 'var(--gp-text-muted)' }}
         >
-          Explore local preview first (sign in anytime for database sync)
+          Continue as Guest — your data stays on this device
         </button>
       )}
     </div>
