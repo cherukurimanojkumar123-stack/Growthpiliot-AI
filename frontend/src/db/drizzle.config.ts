@@ -25,7 +25,7 @@ export default defineConfig({
   dbCredentials: databaseUrl
     ? {
         url: databaseUrl,
-        ssl: true,
+        ssl: process.env['PGSSLMODE'] !== 'disable',
       }
     : {
         host: sqlHost!,
