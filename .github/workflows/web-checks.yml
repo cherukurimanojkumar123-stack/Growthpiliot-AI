@@ -32,3 +32,15 @@ jobs:
         run: npm run lint
       - name: Build production frontend
         run: npm run build
+
+  backend:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Compile Python modules
+        run: python -m compileall -q backend ai_tools.py database.py
