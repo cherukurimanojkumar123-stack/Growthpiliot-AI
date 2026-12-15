@@ -14,7 +14,7 @@ export const createPool = () => {
       databaseUrl
         ? {
             connectionString: databaseUrl,
-            ssl: { rejectUnauthorized: true },
+            ssl: process.env['PGSSLMODE'] === 'disable' ? false : { rejectUnauthorized: process.env['PGSSL_REJECT_UNAUTHORIZED'] !== 'false' },
             max: 10,
             connectionTimeoutMillis: 15000,
           }
