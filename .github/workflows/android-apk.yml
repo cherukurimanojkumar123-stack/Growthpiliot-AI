@@ -57,6 +57,11 @@ jobs:
         env:
           CAPACITOR_SERVER_URL: https://growthpiliot-ai-production.up.railway.app
         run: npx cap sync android
+      - name: Restore stable Android debug signing key
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: growthpilot-android-debug-keystore-v1
       - name: Build debug APK
         working-directory: frontend/android
         run: chmod +x gradlew && ./gradlew assembleDebug
