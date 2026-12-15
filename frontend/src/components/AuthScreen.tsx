@@ -1,10 +1,12 @@
 import React, { useState } from 'react';
-import { Lock, Mail, User, ArrowRight, ShieldCheck } from 'lucide-react';
+import { Lock, Mail, User, ArrowRight, ShieldCheck, Chrome } from 'lucide-react';
 import {
   AuthUser,
   loginWithEmail,
   registerWithEmail,
+  syncGoogleSession,
 } from '../lib/apiClient';
+import { signInWithGoogle } from '../lib/firebase';
 
 interface AuthScreenProps {
   onAuthenticated: (user: AuthUser) => void;
@@ -38,6 +40,20 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
       onAuthenticated(user);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Authentication failed.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleGoogleSignIn = async () => {
+    setError(null);
+    setLoading(true);
+    try {
+      const nativeIdToken = await signInWithGoogle();
+      const user = await syncGoogleSession(nativeIdToken ?? undefined);
+      onAuthenticated(user);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Google sign-in failed. Please try again.');
     } finally {
       setLoading(false);
     }
@@ -241,6 +257,27 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
           <ArrowRight size={15} />
         </button>
       </form>
+
+      <div className="flex items-center gap-3 my-4">
+        <div className="h-px flex-1" style={{ backgroundColor: 'var(--gp-border)' }} />
+        <span className="text-[11px]" style={{ color: 'var(--gp-text-muted)' }}>OR</span>
+        <div className="h-px flex-1" style={{ backgroundColor: 'var(--gp-border)' }} />
+      </div>
+
+      <button
+        type="button"
+        onClick={handleGoogleSignIn}
+        disabled={loading}
+        className="w-full py-2.5 px-4 rounded-xl text-[13.5px] font-semibold flex items-center justify-center gap-2 border cursor-pointer disabled:opacity-60"
+        style={{
+          backgroundColor: 'var(--gp-surface-alt)',
+          borderColor: 'var(--gp-border)',
+          color: 'var(--gp-text-primary)',
+        }}
+      >
+        <Chrome size={16} />
+        Continue with Google
+      </button>
 
       {onContinuePreview && (
         <button
