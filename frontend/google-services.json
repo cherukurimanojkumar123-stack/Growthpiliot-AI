@@ -14,6 +14,14 @@
       },
       "oauth_client": [
         {
+          "client_id": "141980956148-sg236hj4qhq7cfeic4fuh7s65pf6su62.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.growthpilot.ai",
+            "certificate_hash": "c4edc7de8f71fd33333eff0d8721682c1f79fcc2"
+          }
+        },
+        {
           "client_id": "141980956148-t6u3onssnatcbskqmhd4pquaebrkjpbm.apps.googleusercontent.com",
           "client_type": 3
         }
