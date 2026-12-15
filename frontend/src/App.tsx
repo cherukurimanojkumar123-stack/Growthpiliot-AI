@@ -46,6 +46,7 @@ import {
 } from './components/PlannerReportsSettingsViews';
 import { GrowthPilotSettingsView } from './components/GrowthPilotSettingsView';
 import { AiAssistantPanel } from './components/AiAssistantPanel';
+import { AuthScreen } from './components/AuthScreen';
 
 const THEME_STORAGE_KEY = 'growthpilot-theme-id';
 const SETTINGS_STORAGE_KEY = 'growthpilot-settings-v1';
@@ -642,7 +643,7 @@ export default function App() {
             }
             onToggleMobileNav={() => setMobileNavOpen(true)}
             authUser={authUser}
-            onOpenAuth={() => showToast('Sign-in is disabled in this build')}
+            onOpenAuth={() => setAuthModalOpen(true)}
             onSignOut={() => handleSignOut()}
             onToggleAiDrawer={() => setAiDrawerOpen((prev) => !prev)}
             dateFormat={settings.general.dateFormat}
@@ -910,6 +911,15 @@ export default function App() {
         />
       )}
 
+
+      {authModalOpen && (
+        <AuthScreen
+          isModal
+          onAuthenticated={loadAuthenticatedWorkspace}
+          onContinuePreview={() => setAuthModalOpen(false)}
+          onCloseModal={() => setAuthModalOpen(false)}
+        />
+      )}
 
       <UpgradeModal open={upgradeOpen} onClose={() => setUpgradeOpen(false)} />
 
