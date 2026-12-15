@@ -247,6 +247,7 @@ async function startServer() {
 
       setSessionCookie(res, token);
       res.status(201).json({
+        token,
         user: {
           uid: userRow.uid,
           email: userRow.email,
@@ -294,6 +295,7 @@ async function startServer() {
 
       setSessionCookie(res, token);
       res.json({
+        token,
         user: {
           uid: userRow.uid,
           email: userRow.email,
