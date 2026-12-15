@@ -1,12 +1,10 @@
 name: Build GrowthPilot Android APK
 
 on:
+  push:
+    branches:
+      - codex/complete-growthpilot
   workflow_dispatch:
-    inputs:
-      app_url:
-        description: Public HTTPS URL of the deployed GrowthPilot web app
-        required: true
-        type: string
 
 permissions:
   contents: read
@@ -42,12 +40,12 @@ jobs:
       - name: Add Android project
         working-directory: frontend
         env:
-          CAPACITOR_SERVER_URL: ${{ inputs.app_url }}
+          CAPACITOR_SERVER_URL: https://growthpiliot-ai-production.up.railway.app
         run: npx cap add android
       - name: Sync Android project
         working-directory: frontend
         env:
-          CAPACITOR_SERVER_URL: ${{ inputs.app_url }}
+          CAPACITOR_SERVER_URL: https://growthpiliot-ai-production.up.railway.app
         run: npx cap sync android
       - name: Build debug APK
         working-directory: frontend/android
