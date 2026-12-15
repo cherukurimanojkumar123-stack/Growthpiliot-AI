@@ -1,4 +1,5 @@
-
+import { Capacitor } from '@capacitor/core';
+import { FirebaseAuthentication } from '@capacitor-firebase/authentication';
 import { auth } from './firebase';
 import { LeadRecord, SocialPost } from '../data/growthPilotData';
 import type { GrowthPilotSettings } from '../types/settings';
@@ -29,6 +30,14 @@ export function getInMemorySessionToken(): string | null {
 }
 
 async function resolveBearerToken(): Promise<string | null> {
+  if (Capacitor.isNativePlatform()) {
+    const { user } = await FirebaseAuthentication.getCurrentUser();
+    if (user) {
+      const { token } = await FirebaseAuthentication.getIdToken();
+      if (token) return token;
+    }
+  }
+
   if (inMemorySessionToken) {
     return inMemorySessionToken;
   }
@@ -123,19 +132,24 @@ export async function loginWithEmail(params: {
 
 let googleSyncInFlight: Promise<AuthUser> | null = null;
 
-export async function syncGoogleSession() {
+export async function syncGoogleSession(nativeIdToken?: string) {
   if (googleSyncInFlight) return googleSyncInFlight;
   googleSyncInFlight = (async () => {
-    await auth.authStateReady();
-    const user = auth.currentUser;
-    if (!user) throw new Error('No Google user signed in.');
-    const idToken = await user.getIdToken();
+    let idToken = nativeIdToken;
+    if (!idToken) {
+      await auth.authStateReady();
+      const user = auth.currentUser;
+      if (!user) throw new Error('No Google user signed in.');
+      idToken = await user.getIdToken();
+    }
+
     const res = await fetch('/api/auth/google-sync', {
       method: 'POST',
       headers: { Authorization: `Bearer ${idToken}` },
     });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || 'Google sync failed.');
+    if (nativeIdToken) setInMemorySessionToken(nativeIdToken);
     return data.user as AuthUser;
   })().finally(() => {
     googleSyncInFlight = null;
