@@ -577,12 +577,13 @@ export const LeadScoringView: React.FC<LeadScoringViewProps> = ({
         const normEng = (l.engagementPts / 40) * 100;
         const normFit = (l.fitPts / 35) * 100;
         const normRec = (l.recencyPts / 25) * 100;
-        const computed = Math.round(
+        const behaviorScore = Math.round(
           (normEng * activeWeights.engagement +
             normFit * activeWeights.fit +
             normRec * activeWeights.recency) /
             totalWeight
         );
+        const computed = behaviorScore + getDealValuePoints(l.dealValue);
         return { ...l, computedScore: Math.min(99, computed) };
       })
       .sort((a, b) => b.computedScore - a.computedScore);
