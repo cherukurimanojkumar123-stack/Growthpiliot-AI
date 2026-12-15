@@ -1,0 +1,12 @@
+{
+  "appId": "com.growthpilot.ai",
+  "appName": "GrowthPilot AI",
+  "webDir": "dist",
+  "server": {
+    "url": "https://growthpiliot-ai-production.up.railway.app",
+    "cleartext": false
+  },
+  "android": {
+    "allowMixedContent": false
+  }
+}
