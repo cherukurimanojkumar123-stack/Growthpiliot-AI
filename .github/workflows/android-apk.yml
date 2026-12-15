@@ -35,7 +35,7 @@ jobs:
         run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
       - name: Install web dependencies
         working-directory: frontend
-        run: npm ci
+        run: npm install
       - name: Install Capacitor build tools
         working-directory: frontend
         run: npm install --no-save @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7
@@ -47,6 +47,11 @@ jobs:
         env:
           CAPACITOR_SERVER_URL: https://growthpiliot-ai-production.up.railway.app
         run: npx cap add android
+      - name: Configure Firebase Android
+        working-directory: frontend
+        run: |
+          cp google-services.json android/app/google-services.json
+          sed -i '/ext {/a\    rgcfaIncludeGoogle = true' android/variables.gradle
       - name: Sync Android project
         working-directory: frontend
         env:
