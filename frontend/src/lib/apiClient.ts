@@ -29,6 +29,12 @@ export function getInMemorySessionToken(): string | null {
   return inMemorySessionToken;
 }
 
+function resolveApiUrl(url: string): string {
+  return Capacitor.isNativePlatform()
+    ? new URL(url, 'https://growthpiliot-ai-production.up.railway.app').toString()
+    : url;
+}
+
 async function resolveBearerToken(): Promise<string | null> {
   if (Capacitor.isNativePlatform()) {
     const { user } = await FirebaseAuthentication.getCurrentUser();
@@ -61,7 +67,7 @@ export async function apiFetch<T>(
     headers.set('Content-Type', 'application/json');
   }
 
-  const res = await fetch(url, { ...init, headers });
+  const res = await fetch(resolveApiUrl(url), { ...init, headers });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     throw new Error(data.error || `Request failed (${res.status})`);
@@ -87,10 +93,7 @@ export async function apiFetchStream(
 
   // Capacitor's Android WebView has a local origin, so relative API paths
   // would point at the app shell instead of the Railway backend.
-  const requestUrl = Capacitor.isNativePlatform()
-    ? new URL(url, 'https://growthpiliot-ai-production.up.railway.app').toString()
-    : url;
-  const res = await fetch(requestUrl, { ...init, headers });
+  const res = await fetch(resolveApiUrl(url), { ...init, headers });
 
   if (!res.ok) {
     const data = await res.json().catch(() => ({}));
@@ -109,14 +112,14 @@ export async function registerWithEmail(params: {
   email: string;
   password: string;
 }) {
-  const res = await fetch('/api/auth/register', {
+  const res = await fetch(resolveApiUrl('/api/auth/register'), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(params),
   });
   const data = await res.json();
   if (!res.ok) throw new Error(data.error || 'Sign up failed.');
-  setInMemorySessionToken(null);
+  setInMemorySessionToken(data.token ?? null);
   return data.user as AuthUser;
 }
 
@@ -124,7 +127,7 @@ export async function loginWithEmail(params: {
   email: string;
   password: string;
 }) {
-  const res = await fetch('/api/auth/login', {
+  const res = await fetch(resolveApiUrl('/api/auth/login'), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(params),
@@ -148,7 +151,7 @@ export async function syncGoogleSession(nativeIdToken?: string) {
       idToken = await user.getIdToken();
     }
 
-    const res = await fetch('/api/auth/google-sync', {
+    const res = await fetch(resolveApiUrl('/api/auth/google-sync'), {
       method: 'POST',
       headers: { Authorization: `Bearer ${idToken}` },
     });
