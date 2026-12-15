@@ -11,6 +11,21 @@ import {
 } from 'lucide-react';
 import { LeadRecord } from '../data/growthPilotData';
 
+// Deal value contributes a capped, transparent bonus to the lead's base
+// engagement/fit/recency score so new leads are not all assigned the same score.
+const getDealValuePoints = (value: number): number => {
+  if (!Number.isFinite(value) || value <= 0) return 0;
+  if (value < 10000) return 1;
+  if (value < 25000) return 3;
+  if (value < 50000) return 6;
+  if (value < 100000) return 10;
+  if (value < 250000) return 14;
+  return 18;
+};
+
+const calculateLeadScore = (dealValue: number): number =>
+  Math.min(99, 81 + getDealValuePoints(dealValue));
+
 interface LeadManagementViewProps {
   leads: LeadRecord[];
   searchQuery: string;
@@ -83,7 +98,7 @@ export const LeadManagementView: React.FC<LeadManagementViewProps> = ({
       channel: formChannel,
       stage: 'New',
       dealValue: Number(formDeal) || 25000,
-      aiScore: 81,
+      aiScore: calculateLeadScore(Number(formDeal) || 25000),
       intentSignal: 'Inbound workspace signup · Pricing overview viewed',
       engagementPts: 31,
       fitPts: 28,
@@ -468,6 +483,7 @@ export const LeadManagementView: React.FC<LeadManagementViewProps> = ({
                     <ScoreBar label="Engagement" val={selectedLead.engagementPts} max={40} />
                     <ScoreBar label="Firmographic Fit" val={selectedLead.fitPts} max={35} />
                     <ScoreBar label="Recency & Intent" val={selectedLead.recencyPts} max={25} />
+                    <ScoreBar label="Deal Value" val={getDealValuePoints(selectedLead.dealValue)} max={18} />
                   </div>
                 </div>
               </div>
