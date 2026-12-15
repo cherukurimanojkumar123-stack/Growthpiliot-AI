@@ -23,8 +23,13 @@ const getDealValuePoints = (value: number): number => {
   return 18;
 };
 
-const calculateLeadScore = (dealValue: number): number =>
-  Math.min(99, 81 + getDealValuePoints(dealValue));
+const calculateLeadScore = (
+  dealValue: number,
+  engagementPts = 31,
+  fitPts = 28,
+  recencyPts = 22
+): number =>
+  Math.min(99, engagementPts + fitPts + recencyPts + getDealValuePoints(dealValue));
 
 interface LeadManagementViewProps {
   leads: LeadRecord[];
@@ -98,7 +103,7 @@ export const LeadManagementView: React.FC<LeadManagementViewProps> = ({
       channel: formChannel,
       stage: 'New',
       dealValue: Number(formDeal) || 25000,
-      aiScore: calculateLeadScore(Number(formDeal) || 25000),
+      aiScore: calculateLeadScore(Number(formDeal) || 25000, 31, 28, 22),
       intentSignal: 'Inbound workspace signup · Pricing overview viewed',
       engagementPts: 31,
       fitPts: 28,
@@ -386,7 +391,7 @@ export const LeadManagementView: React.FC<LeadManagementViewProps> = ({
                                   : 'var(--gp-accent-bright)',
                             }}
                           >
-                            {lead.aiScore}
+                            {calculateLeadScore(lead.dealValue, lead.engagementPts, lead.fitPts, lead.recencyPts)}
                           </span>
                         </td>
                         <td className="py-3 px-4 text-right" onClick={(e) => e.stopPropagation()}>
@@ -445,7 +450,7 @@ export const LeadManagementView: React.FC<LeadManagementViewProps> = ({
                     }}
                   >
                     <div className="text-[18px] font-bold tabular-nums leading-none">
-                      {selectedLead.aiScore}
+                      {calculateLeadScore(selectedLead.dealValue, selectedLead.engagementPts, selectedLead.fitPts, selectedLead.recencyPts)}
                     </div>
                     <div className="text-[10px] font-semibold mt-0.5">AI Score</div>
                   </div>
