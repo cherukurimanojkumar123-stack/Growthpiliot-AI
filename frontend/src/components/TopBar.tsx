@@ -466,6 +466,15 @@ export const TopBar: React.FC<TopBarProps> = ({
         </div>
 
         <div className="flex items-center gap-2.5">
+          {!authUser && (
+            <button
+              onClick={onOpenAuth}
+              className="px-3.5 py-1.5 rounded-xl text-[12px] font-semibold text-white transition-transform hover:scale-[1.02] cursor-pointer whitespace-nowrap"
+              style={{ backgroundColor: 'var(--gp-accent)' }}
+            >
+              Sign In / Sign Up
+            </button>
+          )}
           <div className="relative" ref={dateRef}>
             <button
               onClick={() => setDateMenuOpen(!dateMenuOpen)}
