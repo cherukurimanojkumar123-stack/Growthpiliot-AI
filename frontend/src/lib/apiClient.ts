@@ -102,7 +102,7 @@ export async function registerWithEmail(params: {
   });
   const data = await res.json();
   if (!res.ok) throw new Error(data.error || 'Sign up failed.');
-  setInMemorySessionToken(data.token);
+  setInMemorySessionToken(null);
   return data.user as AuthUser;
 }
 
