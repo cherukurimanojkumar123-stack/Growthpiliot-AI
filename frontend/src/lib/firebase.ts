@@ -20,7 +20,7 @@ export const googleAuthProvider = new GoogleAuthProvider();
  */
 export const signInWithGoogle = async (): Promise<string | null> => {
   if (Capacitor.isNativePlatform()) {
-    await FirebaseAuthentication.signInWithGoogle();
+    await FirebaseAuthentication.signInWithGoogle({ useCredentialManager: false });
     const { token } = await FirebaseAuthentication.getIdToken();
     if (!token) throw new Error('Google sign-in succeeded but no Firebase ID token was returned.');
     return token;
