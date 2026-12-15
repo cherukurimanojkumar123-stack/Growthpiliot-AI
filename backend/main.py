@@ -4,7 +4,8 @@ import os
 import hmac
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException, Header
+from fastapi import FastAPI, HTTPException, Header, Request
+from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
@@ -31,6 +32,26 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+# The React app calls the private scoring endpoint through Express.
+# Older CRUD routes are retained for compatibility, but must never be public.
+@app.middleware("http")
+async def protect_legacy_api_routes(request: Request, call_next):
+    if request.url.path.startswith("/api/") and request.url.path != "/api/health":
+        service_secret = os.getenv("FASTAPI_SERVICE_SECRET", "")
+        supplied_token = request.headers.get("x-service-token", "")
+        if not service_secret:
+            return JSONResponse(
+                status_code=503,
+                content={"detail": "Internal API authentication is not configured"},
+            )
+        if not hmac.compare_digest(supplied_token, service_secret):
+            return JSONResponse(
+                status_code=401,
+                content={"detail": "Unauthorized internal API request"},
+            )
+    return await call_next(request)
 
 
 # ---------------------------------
