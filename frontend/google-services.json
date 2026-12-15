@@ -22,6 +22,14 @@
           }
         },
         {
+          "client_id": "141980956148-81cr2ugktkmia396gvnqkeoj97i1k9t7.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.growthpilot.ai",
+            "certificate_hash": "a83f1265eaaaea41f464b585c9d498448fad1f16"
+          }
+        },
+        {
           "client_id": "141980956148-sg236hj4qhq7cfeic4fuh7s65pf6su62.apps.googleusercontent.com",
           "client_type": 1,
           "android_info": {
