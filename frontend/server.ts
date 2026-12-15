@@ -11,6 +11,8 @@ import {
   AuthRequest,
   requireAuth,
   signSessionToken,
+  setSessionCookie,
+  clearSessionCookie,
 } from './src/middleware/auth.ts';
 import {
   clearUserChatMessages,
@@ -86,6 +88,17 @@ function getGeminiClient(): GoogleGenAI | null {
 async function startServer() {
   const app = express();
   app.use(express.json({ limit: '1mb' }));
+  app.use((_req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Frame-Options', 'DENY');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    next();
+  });
+
+  // Fail fast rather than issuing sessions that break after a restart.
+  if (!process.env['SESSION_SECRET'] || process.env['SESSION_SECRET'].length < 32) {
+    throw new Error('Set SESSION_SECRET to a stable random value of at least 32 characters.');
+  }
 
   // --- Protected FastAPI AI proxy ---
   app.post('/api/ai/score-lead', requireAuth, async (req, res) => {
@@ -211,8 +224,8 @@ async function startServer() {
         email: userRow.email,
       });
 
+      setSessionCookie(res, token);
       res.status(201).json({
-        token,
         user: {
           uid: userRow.uid,
           email: userRow.email,
@@ -258,8 +271,8 @@ async function startServer() {
         email: userRow.email,
       });
 
+      setSessionCookie(res, token);
       res.json({
-        token,
         user: {
           uid: userRow.uid,
           email: userRow.email,
@@ -271,6 +284,11 @@ async function startServer() {
       console.error('Login error:', error);
       res.status(500).json({ error: 'Unable to sign in right now.' });
     }
+  });
+
+  app.post('/api/auth/logout', (_req, res) => {
+    clearSessionCookie(res);
+    res.status(204).end();
   });
 
   app.post('/api/auth/google-sync', async (req, res) => {
